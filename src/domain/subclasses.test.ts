@@ -260,7 +260,7 @@ describe("subclassesForClass", () => {
     const sorted = [...names].sort((a, b) => a.localeCompare(b, "en"));
     expect([...names].sort((a, b) => a.localeCompare(b, "en"))).toEqual(sorted);
     for (let index = 1; index < sorted.length; index += 1) {
-      expect(sorted[index - 1]!.localeCompare(sorted[index]!, "en")).toBeLessThanOrEqual(0);
+      expect(sorted[index - 1].localeCompare(sorted[index], "en")).toBeLessThanOrEqual(0);
     }
   });
 });
@@ -379,24 +379,24 @@ describe("subclass grants", () => {
     const alchemist = FIXTURE_REPLACEMENT_TOOLS_SUBCLASS;
     const grant = subclassToolGrants(alchemist)[0];
     expect(grant?.fixedTools).toEqual(["alchemists-supplies", "herbalism-kit"]);
-    expect(subclassToolReplacementChooseCount(grant!, [])).toBe(0);
-    expect(subclassToolReplacementChooseCount(grant!, ["herbalism-kit"])).toBe(1);
-    expect(subclassToolReplacementChooseCount(grant!, ["alchemists-supplies", "herbalism-kit"])).toBe(2);
+    expect(subclassToolReplacementChooseCount(grant, [])).toBe(0);
+    expect(subclassToolReplacementChooseCount(grant, ["herbalism-kit"])).toBe(1);
+    expect(subclassToolReplacementChooseCount(grant, ["alchemists-supplies", "herbalism-kit"])).toBe(2);
     expect(subclassFeatureOptionPickCount(alchemist, "experimental-elixir", 3)).toBe(2);
   });
 
   it("sizes fixed tool grants and replacement chooses from the subclass", () => {
     const armorerGrant = subclassToolGrants(FIXTURE_FIXED_TOOL_SUBCLASS)[0];
     expect(armorerGrant?.fixedTools).toEqual(["smiths-tools"]);
-    expect(subclassToolReplacementChooseCount(armorerGrant!, ["smiths-tools"])).toBe(1);
+    expect(subclassToolReplacementChooseCount(armorerGrant, ["smiths-tools"])).toBe(1);
 
     const cartographerGrant = subclassToolGrants(FIXTURE_TWO_FIXED_TOOLS_SUBCLASS)[0];
     expect(cartographerGrant?.fixedTools).toEqual(["calligraphers-supplies", "cartographers-tools"]);
-    expect(subclassToolReplacementChooseCount(cartographerGrant!, ["calligraphers-supplies"])).toBe(1);
+    expect(subclassToolReplacementChooseCount(cartographerGrant, ["calligraphers-supplies"])).toBe(1);
 
     const artilleristGrant = subclassToolGrants(FIXTURE_NO_REPLACEMENT_TOOL_SUBCLASS)[0];
     expect(artilleristGrant?.fixedTools).toEqual(["woodcarvers-tools"]);
-    expect(subclassToolReplacementChooseCount(artilleristGrant!, [])).toBe(0);
+    expect(subclassToolReplacementChooseCount(artilleristGrant, [])).toBe(0);
   });
 
   it("sizes skill grants with restricted options", () => {
@@ -412,9 +412,9 @@ describe("subclass grants", () => {
   it("sizes independent artisan tool chooses without fixed tools", () => {
     const grant = subclassToolGrants(FIXTURE_TOOL_CHOOSE_SUBCLASS)[0];
     expect(grant?.choose).toEqual({ count: 1, categories: ["artisan"] });
-    expect(subclassToolIndependentChooseCount(grant!)).toBe(1);
-    expect(subclassToolReplacementChooseCount(grant!, [])).toBe(0);
-    expect(subclassToolChooseCount(grant!, [])).toBe(1);
+    expect(subclassToolIndependentChooseCount(grant)).toBe(1);
+    expect(subclassToolReplacementChooseCount(grant, [])).toBe(0);
+    expect(subclassToolChooseCount(grant, [])).toBe(1);
     expect(initialSubclassToolPicks(FIXTURE_TOOL_CHOOSE_SUBCLASS, [])["student-of-war"]).toHaveLength(1);
   });
 
@@ -428,9 +428,9 @@ describe("subclass grants", () => {
     const battleSmith = FIXTURE_BATTLE_SMITH_SUBCLASS;
     const grant = subclassToolGrants(battleSmith)[0];
     expect(grant?.choose).toEqual({ count: 1, categories: ["artisan"] });
-    expect(suggestedSubclassToolId(battleSmith, grant!, [])).toBe("smiths-tools");
+    expect(suggestedSubclassToolId(battleSmith, grant, [])).toBe("smiths-tools");
     expect(initialSubclassToolPicks(battleSmith, [])["tools-of-the-trade"]).toEqual(["smiths-tools"]);
-    expect(suggestedSubclassToolId(battleSmith, grant!, ["smiths-tools"])).toBeNull();
+    expect(suggestedSubclassToolId(battleSmith, grant, ["smiths-tools"])).toBeNull();
     expect(initialSubclassToolPicks(battleSmith, ["smiths-tools"])["tools-of-the-trade"]).toEqual([null]);
   });
 });

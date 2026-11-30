@@ -18,10 +18,10 @@ describe("attuned magic item picks", () => {
   it("limits attunement eligibility to carried gear when a carried list is supplied", () => {
     const attuneKey = attunementEligibleKeys()[0];
     expect(attuneKey).toBeTruthy();
-    expect(attunementEligibleCarriedKeys([{ key: attuneKey!, quantity: 1 }])).toEqual([attuneKey]);
+    expect(attunementEligibleCarriedKeys([{ key: attuneKey, quantity: 1 }])).toEqual([attuneKey]);
     expect(attunementEligibleCarriedKeys([])).toEqual([]);
-    expect(addAttunedMagicItem([], attuneKey!, [attuneKey!])).toEqual([attuneKey]);
-    expect(addAttunedMagicItem([], attuneKey!, [])).toBeNull();
+    expect(addAttunedMagicItem([], attuneKey, [attuneKey])).toEqual([attuneKey]);
+    expect(addAttunedMagicItem([], attuneKey, [])).toBeNull();
   });
 
   it("rejects duplicates, over-cap, and non-attunement keys", () => {
@@ -30,9 +30,9 @@ describe("attuned magic item picks", () => {
     const bag = MAGIC_ITEMS.find((item) => item.key === "bag-of-holding");
     expect(bag?.requiresAttunement).toBe(false);
 
-    const one = addAttunedMagicItem([], attuneKey!);
+    const one = addAttunedMagicItem([], attuneKey);
     expect(one).toEqual([attuneKey]);
-    expect(addAttunedMagicItem(one!, attuneKey!)).toBeNull();
+    expect(addAttunedMagicItem(one!, attuneKey)).toBeNull();
     expect(addAttunedMagicItem([], "bag-of-holding")).toBeNull();
 
     const three = attunementEligibleKeys().slice(0, ATTUNED_MAGIC_ITEM_MAX);

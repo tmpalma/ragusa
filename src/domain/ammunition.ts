@@ -28,8 +28,11 @@ export function isThrownWeapon(weapon: WeaponData): boolean {
 export function parseAmmunitionTypeFromProperties(properties: string[]): string | null {
   for (const entry of properties) {
     if (!entry.startsWith("Ammunition (")) continue;
-    const match = entry.match(/;\s*([^)]+)\)$/);
-    if (match) return match[1].trim();
+    // Text after the first ";" inside the trailing "(...)" group, e.g. "Ammunition (Range 80/320; Arrow)".
+    if (!entry.endsWith(")")) continue;
+    const body = entry.slice(0, -1);
+    const start = body.indexOf(";", body.lastIndexOf(")") + 1);
+    if (start >= 0 && start < body.length - 1) return body.slice(start + 1).trim();
   }
   return null;
 }

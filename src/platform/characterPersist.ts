@@ -67,8 +67,9 @@ export async function loadActivePlay(email: string): Promise<ActivePlaySelection
   try {
     const raw = await getPersistStore().get(playerActivePlayKey(email));
     if (raw == null) return null;
-    const parsed = JSON.parse(raw) as ActivePlaySelection;
-    if (typeof parsed !== "object" || parsed === null) return null;
+    const json: unknown = JSON.parse(raw);
+    if (typeof json !== "object" || json === null) return null;
+    const parsed = json as Partial<ActivePlaySelection>;
     return {
       characterId: typeof parsed.characterId === "string" ? parsed.characterId : null,
       campaignId: typeof parsed.campaignId === "string" ? parsed.campaignId : null,

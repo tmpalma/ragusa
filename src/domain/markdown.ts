@@ -1,7 +1,6 @@
 import { backgroundDisplayName } from "./background";
 import { SKILLS } from "../data/skills";
 import { toolAbility } from "../data/toolStats";
-import { PROFICIENCY_BONUS } from "./proficiency";
 import { lineageDisplayName } from "./speciesFeatures";
 import { toolBonus } from "./toolBonuses";
 import type { DerivedStats } from "./deriveCharacter";
@@ -66,7 +65,7 @@ export function generateCharacterMarkdown(
     );
   }
 
-  lines.push(t("sheet.exportProficiencyBonus", { value: formatModifier(PROFICIENCY_BONUS) }));
+  lines.push(t("sheet.exportProficiencyBonus", { value: formatModifier(derived.proficiencyBonus) }));
 
   lines.push(t("sheet.exportFeatsHeader"));
   for (const feat of derived.feats) {
@@ -125,7 +124,7 @@ export function generateCharacterMarkdown(
       const abilityName = t(`rules.ability.${ability}`);
       const toolName = t(`rules.tool.${toolId}`);
       lines.push(
-        `    | ${toolName} | ${abilityName} | ${formatModifier(toolBonus(derived.abilityModifiers, toolId))} |`,
+        `    | ${toolName} | ${abilityName} | ${formatModifier(toolBonus(derived.abilityModifiers, derived.proficiencyBonus, toolId))} |`,
       );
     }
   }

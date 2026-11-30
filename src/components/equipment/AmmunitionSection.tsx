@@ -27,7 +27,7 @@ export function AmmunitionSection() {
   const { t, tEntity, locale } = useLocale();
   const { formatMass } = useMeasurementSystem();
   const [selectedAmmoType, setSelectedAmmoType] = useState<AmmoType>("arrows");
-  const [selectedAmmoVariant, setSelectedAmmoVariant] = useState<"mundane" | string>("mundane");
+  const [selectedAmmoVariant, setSelectedAmmoVariant] = useState<string>("mundane");
   const ammunitionVariants = useMemo(
     () =>
       sortComboboxOptionsByLabel(

@@ -33,6 +33,11 @@ import { SpellcastingSummary } from "./SpellcastingSummary";
 
 const CURRENCY_DENOMINATIONS: CurrencyDenomination[] = ["pp", "gp", "ep", "sp", "cp"];
 
+function capacityStateClass(overCapacity: boolean, nearCapacity: boolean): string {
+  if (overCapacity) return styles.overCapacity;
+  return nearCapacity ? styles.nearCapacity : "";
+}
+
 export function SheetPane() {
   const { character, derived } = useCharacter();
   const { t, tEntity, tGlossary } = useLocale();
@@ -177,7 +182,7 @@ export function SheetPane() {
                     <tr key={toolId}>
                       <td>{t(`rules.tool.${toolId}`)}</td>
                       <td>{t(`rules.ability.${ability}`)}</td>
-                      <td>{formatModifier(toolBonus(derived.abilityModifiers, toolId))}</td>
+                      <td>{formatModifier(toolBonus(derived.abilityModifiers, derived.proficiencyBonus, toolId))}</td>
                     </tr>
                   );
                 })}
@@ -284,7 +289,7 @@ export function SheetPane() {
       <section className={styles.section}>
         <h3>{t("equipment.carryingCapacity")}</h3>
         <dl
-          className={`${styles.capacityGrid} ${overCapacity ? styles.overCapacity : nearCapacity ? styles.nearCapacity : ""}`}
+          className={`${styles.capacityGrid} ${capacityStateClass(overCapacity, nearCapacity)}`}
         >
           <div>
             <dt>{t("equipment.carried")}</dt>

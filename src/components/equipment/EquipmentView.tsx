@@ -24,6 +24,11 @@ function currencyAbbreviations(t: (key: string) => string): Record<CurrencyDenom
   };
 }
 
+function capacityStateClass(overCapacity: boolean, nearCapacity: boolean): string {
+  if (overCapacity) return styles.overCapacity;
+  return nearCapacity ? styles.nearCapacity : "";
+}
+
 export function EquipmentView() {
   const { character, derived, dispatch } = useCharacter();
   const { t } = useLocale();
@@ -79,7 +84,7 @@ export function EquipmentView() {
       <section className={styles.capacitySection}>
         <h3>{t("equipment.carryingCapacity")}</h3>
         <dl
-          className={`${styles.capacityGrid} ${overCapacity ? styles.overCapacity : nearCapacity ? styles.nearCapacity : ""}`}
+          className={`${styles.capacityGrid} ${capacityStateClass(overCapacity, nearCapacity)}`}
         >
           <div>
             <dt>{t("equipment.carried")}</dt>

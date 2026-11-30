@@ -64,9 +64,9 @@ describe("collectMulticlassClassFeatureContributions", () => {
 
     const withPick = collectMulticlassClassFeatureContributions({
       classLevels,
-      armorClassFormulaKey: formulas[0]!.key,
+      armorClassFormulaKey: formulas[0].key,
     });
-    expect(withPick.unarmoredDefenseAbilities).toEqual(formulas[0]!.abilities);
+    expect(withPick.unarmoredDefenseAbilities).toEqual(formulas[0].abilities);
   });
 
   it("auto-applies a single unarmored defense formula", () => {
@@ -116,7 +116,7 @@ describe("resolveMulticlassExtraAttackCount", () => {
   });
 
   it("counts Battle Smith Extra Attack at artificer level 5", () => {
-    const classLevels = resolvedClassLevels(Array(5).fill("artificer"));
+    const classLevels = resolvedClassLevels(Array<string>(5).fill("artificer"));
     expect(
       resolveMulticlassExtraAttackCount(classLevels, RAW_TABLE_RULES, { artificer: "battle-smith" }),
     ).toBe(2);

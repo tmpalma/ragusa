@@ -126,11 +126,14 @@ export function canPayCastLevelWithPactSlot(
   return pactSlotRemainingCount(pactMagic, pactSlotRemaining) > 0;
 }
 
+/** Slot state needed to decide which levels a cast can be paid at. */
+type CastSlotPaymentInput = Pick<
+  CastSpellAvailabilityInput,
+  "slotsByLevel" | "spellSlotRemaining" | "pactMagic" | "pactSlotRemaining"
+>;
+
 export function canPayCastAtLevel(
-  input: Pick<
-    CastSpellAvailabilityInput,
-    "slotsByLevel" | "spellSlotRemaining" | "pactMagic" | "pactSlotRemaining"
-  >,
+  input: CastSlotPaymentInput,
   level: number,
 ): boolean {
   return (
@@ -141,10 +144,7 @@ export function canPayCastAtLevel(
 
 export function initialCastSlotLevel(
   spellLevel: number,
-  input: Pick<
-    CastSpellAvailabilityInput,
-    "slotsByLevel" | "spellSlotRemaining" | "pactMagic" | "pactSlotRemaining"
-  >,
+  input: CastSlotPaymentInput,
 ): number {
   const minLevel = Math.max(1, spellLevel);
   if (canPayCastAtLevel(input, minLevel)) return minLevel;
@@ -155,10 +155,7 @@ export function initialCastSlotLevel(
 }
 
 export function castSlotLevelSummary(
-  input: Pick<
-    CastSpellAvailabilityInput,
-    "slotsByLevel" | "spellSlotRemaining" | "pactMagic" | "pactSlotRemaining"
-  >,
+  input: CastSlotPaymentInput,
   level: number,
 ): CastSlotLevelSummary {
   const spellSlotsMax = spellSlotMaxAtLevel(input.slotsByLevel, level);
@@ -318,10 +315,7 @@ export function buildSpellFreeCastSources(input: CastSpellAvailabilityInput): Sp
 }
 
 export function defaultCastSlotPool(
-  input: Pick<
-    CastSpellAvailabilityInput,
-    "slotsByLevel" | "spellSlotRemaining" | "pactMagic" | "pactSlotRemaining"
-  >,
+  input: CastSlotPaymentInput,
   level: number,
 ): CastSlotPool {
   const summary = castSlotLevelSummary(input, level);
@@ -331,10 +325,7 @@ export function defaultCastSlotPool(
 }
 
 export function showCastSlotPoolChoice(
-  input: Pick<
-    CastSpellAvailabilityInput,
-    "slotsByLevel" | "spellSlotRemaining" | "pactMagic" | "pactSlotRemaining"
-  >,
+  input: CastSlotPaymentInput,
   level: number,
 ): boolean {
   const summary = castSlotLevelSummary(input, level);

@@ -11,6 +11,7 @@ import {
 } from "./featCategories";
 import { classGrantedFeatPickerOptions } from "./featSlots";
 import { findByKey } from "../data";
+import { compareCodeUnits } from "./compareStrings";
 
 function feat(key: string, category: string, name?: string): FeatData {
   const existing = findByKey(FEATS, key);
@@ -96,6 +97,6 @@ describe("classGrantedFeatPickerOptions", () => {
       4,
       () => true,
     );
-    expect(options.map((entry) => entry.key).sort()).toEqual(["alert", "grappler"]);
+    expect(options.map((entry) => entry.key).sort(compareCodeUnits)).toEqual(["alert", "grappler"]);
   });
 });

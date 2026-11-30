@@ -9,23 +9,23 @@ describe("skillsByAbilityGroups", () => {
 
   it("lists skills in catalog order within each group", () => {
     const groups = skillsByAbilityGroups();
-    expect(groups[0]!.skills.map((s) => s.id)).toEqual(["athletics"]);
-    expect(groups[1]!.skills.map((s) => s.id)).toEqual(["acrobatics", "sleightOfHand", "stealth"]);
-    expect(groups[2]!.skills.map((s) => s.id)).toEqual([
+    expect(groups[0].skills.map((s) => s.id)).toEqual(["athletics"]);
+    expect(groups[1].skills.map((s) => s.id)).toEqual(["acrobatics", "sleightOfHand", "stealth"]);
+    expect(groups[2].skills.map((s) => s.id)).toEqual([
       "arcana",
       "history",
       "investigation",
       "nature",
       "religion",
     ]);
-    expect(groups[3]!.skills.map((s) => s.id)).toEqual([
+    expect(groups[3].skills.map((s) => s.id)).toEqual([
       "animalHandling",
       "insight",
       "medicine",
       "perception",
       "survival",
     ]);
-    expect(groups[4]!.skills.map((s) => s.id)).toEqual([
+    expect(groups[4].skills.map((s) => s.id)).toEqual([
       "deception",
       "intimidation",
       "performance",

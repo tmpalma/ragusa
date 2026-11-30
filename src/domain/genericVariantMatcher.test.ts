@@ -8,6 +8,7 @@ import {
   variantMatchesWeapon,
   weaponsForVariant,
 } from "./genericVariantMatcher";
+import { compareCodeUnits } from "./compareStrings";
 
 function variant(key: string) {
   const row = findByKey(GENERIC_VARIANTS, key);
@@ -37,7 +38,7 @@ describe("generic variant matcher", () => {
 
   it("matches Elven Chain to chain mail and chain shirt only", () => {
     const elven = variant("elven-chain");
-    expect(armorForVariant(elven).map((row) => row.key).sort()).toEqual(["chain-mail", "chain-shirt"]);
+    expect(armorForVariant(elven).map((row) => row.key).sort(compareCodeUnits)).toEqual(["chain-mail", "chain-shirt"]);
     expect(variantMatchesArmor(elven, armor("plate-armor"))).toBe(false);
     expect(variantMatchesArmor(elven, armor("shield"))).toBe(false);
     expect(variantMatchesWeapon(elven, weapon("longsword"))).toBe(false);
@@ -45,7 +46,7 @@ describe("generic variant matcher", () => {
 
   it("matches +1 Armor to body armor and not shields", () => {
     const gleaming = variant("armor-plus-1");
-    const keys = armorForVariant(gleaming).map((row) => row.key).sort();
+    const keys = armorForVariant(gleaming).map((row) => row.key).sort(compareCodeUnits);
     expect(keys).toContain("hide-armor");
     expect(keys).toContain("plate-armor");
     expect(keys).toContain("leather-armor");
@@ -66,9 +67,9 @@ describe("generic variant matcher", () => {
   it("extracts ammunition-only variants with appliesTo ammunition", () => {
     const keys = variantsForAmmunition()
       .map((row) => row.key)
-      .sort();
+      .sort(compareCodeUnits);
     expect(keys).toEqual(
-      ["ammunition-of-slaying", "ammunition-plus-1", "ammunition-plus-2", "ammunition-plus-3"].sort(),
+      ["ammunition-of-slaying", "ammunition-plus-1", "ammunition-plus-2", "ammunition-plus-3"].sort(compareCodeUnits),
     );
     for (const row of variantsForAmmunition()) {
       expect(row.appliesTo).toBe("ammunition");
@@ -80,7 +81,7 @@ describe("generic variant matcher", () => {
 
   it("matches Energy Bow to longbows and shortbows only", () => {
     const repeating = variant("energy-bow");
-    const keys = weaponsForVariant(repeating).map((row) => row.key).sort();
+    const keys = weaponsForVariant(repeating).map((row) => row.key).sort(compareCodeUnits);
     expect(keys).toEqual(["longbow", "shortbow"]);
     expect(variantMatchesWeapon(repeating, weapon("longsword"))).toBe(false);
     expect(variantMatchesWeapon(repeating, weapon("handaxe"))).toBe(false);

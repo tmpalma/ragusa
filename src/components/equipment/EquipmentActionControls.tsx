@@ -29,6 +29,7 @@ import { useCharacter } from "../../state/CharacterContext";
 import { CatalogProse } from "../CatalogProse";
 import { ResourceCounter } from "../combat/ResourceCounter";
 import { GenericVariantDescription } from "./GenericVariantDescription";
+import { attunementLabel } from "./attunementLabel";
 import combatStyles from "../combat/Combat.module.css";
 import styles from "./Equipment.module.css";
 
@@ -174,11 +175,7 @@ function EquipmentActionDisplayCard({ display }: { display: EquipmentActionDispl
     const name = tEntity("catalog.magicItems", display.catalogKey, "name", catalogItem?.name ?? display.catalogKey);
     const rarity = catalogItem ? t(`equipment.rarity.${catalogItem.rarity}`) : "";
     const category = catalogItem ? t(`equipment.magicItemCategory.${catalogItem.category}`) : "";
-    const attuneNote = catalogItem?.requiresAttunement
-      ? catalogItem.attuneNote
-        ? `${t("equipment.attunement")} (${catalogItem.attuneNote})`
-        : t("equipment.attunement")
-      : null;
+    const attuneNote = catalogItem ? attunementLabel(catalogItem, t) : null;
     const attuneStatus =
       catalogItem?.requiresAttunement &&
       (display.isAttuned ? t("equipment.attuned") : t("equipment.notAttuned"));
@@ -251,9 +248,8 @@ function EquipmentActionDisplayCard({ display }: { display: EquipmentActionDispl
       <article className={combatStyles.card}>
         <h4 className={combatStyles.featureCardTitle}>{name}</h4>
         <p className={combatStyles.meta}>{category}</p>
-        {display.structuredParts ? (
-          <StructuredGearDescSections parts={display.structuredParts} t={t} />
-        ) : display.plainDesc ? (
+        {display.structuredParts ? <StructuredGearDescSections parts={display.structuredParts} t={t} /> : null}
+        {!display.structuredParts && display.plainDesc ? (
           <CatalogProse className={combatStyles.description}>
             {formatProse(
               resolved.kind === "homebrew"

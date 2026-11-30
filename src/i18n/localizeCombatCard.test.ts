@@ -51,10 +51,11 @@ const tGlossary = (_category: string, sourceText: string) => sourceText;
 function localizedFeatTitle(featKey: string, cardId: string): string {
   const feat = findByKey(FEATS, featKey) ?? featStub(featKey);
   const lists = buildCombatActions({
+    proficiencyBonus: 2,
     speciesKey: null,
     weapons: [],
     abilityModifiers: MODIFIERS,
-    feats: [feat!],
+    feats: [feat],
   });
   const card = [...lists.actions, ...lists.bonusActions, ...lists.reactions].find((entry) => entry.id === cardId);
   expect(card).toBeTruthy();
@@ -84,10 +85,11 @@ describe("localizeCombatCard feat titles", () => {
   it("keeps feat name for multi-option combat cards", () => {
     const sentinel = featStub("sentinel");
     const lists = buildCombatActions({
+      proficiencyBonus: 2,
       speciesKey: null,
       weapons: [],
       abilityModifiers: MODIFIERS,
-      feats: [sentinel!],
+      feats: [sentinel],
     });
     const card = lists.reactions.find((entry) => entry.id === "feat-sentinel-reaction");
     expect(card).toBeTruthy();

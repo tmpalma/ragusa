@@ -158,7 +158,7 @@ export function MulticlassClassSkillsInput({ classKey }: { classKey: string }) {
 
   const picks =
     character.classSkillPicksByClass[classKey]?.length === skillChoice.count
-      ? character.classSkillPicksByClass[classKey]!
+      ? character.classSkillPicksByClass[classKey]
       : Array.from({ length: skillChoice.count }, () => null);
   const selectedKeys = compactSkillPicks(picks);
 

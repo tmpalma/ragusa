@@ -34,6 +34,7 @@ import { computeInitiative } from "./initiative";
 import { computeArmorClass } from "./armorClass";
 import { computeWeaponAttack } from "./weaponAttack";
 import { mergeSkillProficiencies } from "./skillPicks";
+import { compareCodeUnits } from "./compareStrings";
 
 function featStub(key: string, name = key, desc = ""): FeatData {
   return { key, name, category: "General", desc, srd: false, book: "XPHB" };
@@ -59,7 +60,7 @@ describe("FEAT_DEFINITIONS", () => {
 
 describe("collectFeatContributions", () => {
   it("adds Alert initiative bonus", () => {
-    const contributions = collectFeatContributions(["alert"], () => INITIAL_CHARACTER.featChoices, INITIAL_CHARACTER.abilityScores, []);
+    const contributions = collectFeatContributions(["alert"], () => INITIAL_CHARACTER.featChoices, INITIAL_CHARACTER.abilityScores, [], 2);
     expect(contributions.initiativeAddProficiency).toBe(true);
   });
 
@@ -78,17 +79,17 @@ describe("collectFeatContributions", () => {
       srd: true,
       book: "XPHB",
     };
-    const contributions = collectFeatContributions(["defense"], () => INITIAL_CHARACTER.featChoices, INITIAL_CHARACTER.abilityScores, [leather]);
+    const contributions = collectFeatContributions(["defense"], () => INITIAL_CHARACTER.featChoices, INITIAL_CHARACTER.abilityScores, [leather], 2);
     expect(contributions.acBonus).toBe(1);
   });
 
   it("ignores Defense AC bonus with no body armor", () => {
-    const contributions = collectFeatContributions(["defense"], () => INITIAL_CHARACTER.featChoices, INITIAL_CHARACTER.abilityScores, []);
+    const contributions = collectFeatContributions(["defense"], () => INITIAL_CHARACTER.featChoices, INITIAL_CHARACTER.abilityScores, [], 2);
     expect(contributions.acBonus).toBe(0);
   });
 
   it("adds Archery ranged attack bonus", () => {
-    const contributions = collectFeatContributions(["archery"], () => INITIAL_CHARACTER.featChoices, INITIAL_CHARACTER.abilityScores, []);
+    const contributions = collectFeatContributions(["archery"], () => INITIAL_CHARACTER.featChoices, INITIAL_CHARACTER.abilityScores, [], 2);
     expect(contributions.rangedAttackBonus).toBe(2);
   });
 
@@ -98,6 +99,7 @@ describe("collectFeatContributions", () => {
       () => INITIAL_CHARACTER.featChoices,
       INITIAL_CHARACTER.abilityScores,
       [],
+      2,
     );
     expect(contributions.lightExtraAttackAddsAbilityMod).toBe(true);
   });
@@ -108,6 +110,7 @@ describe("collectFeatContributions", () => {
       () => ({ ...EMPTY_FEAT_CHOICES, abilityIncreases: { str: 1 } }),
       INITIAL_CHARACTER.abilityScores,
       [],
+      2,
     );
     expect(contributions.abilityScoreBonuses.str).toBe(1);
   });
@@ -118,6 +121,7 @@ describe("collectFeatContributions", () => {
       () => ({ ...EMPTY_FEAT_CHOICES, abilityIncreases: { wis: 1 } }),
       INITIAL_CHARACTER.abilityScores,
       [],
+      2,
     );
     expect(contributions.abilityScoreBonuses.wis).toBe(1);
     expect(contributions.savingThrowProficiencies).toEqual(["wis"]);
@@ -190,7 +194,7 @@ describe("allFeatSkillPicksForCharacter", () => {
     expect(
       featExpertiseSkillIds(
         ["skill-expert"],
-        () => state.classGrantedFeatChoices[4]!,
+        () => state.classGrantedFeatChoices[4],
         state.abilityScores,
       ),
     ).toEqual(["investigation"]);
@@ -219,7 +223,7 @@ describe("buildFeatSpecialFeatureCards", () => {
   it("lists Great Weapon Master benefits as reference options", () => {
     const gwm = featStub("great-weapon-master", "Great Weapon Master");
     expect(gwm).toBeTruthy();
-    const cards = buildFeatSpecialFeatureCards({ feats: [gwm!] });
+    const cards = buildFeatSpecialFeatureCards({ feats: [gwm] });
     expect(cards).toHaveLength(1);
     expect(cards[0]?.featKey).toBe("great-weapon-master");
     expect(cards[0]?.description).toBe("You gain the following benefits.");
@@ -242,7 +246,7 @@ describe("buildFeatSpecialFeatureCards", () => {
   it("lists Spell Resistant Magical Resilience and Magic Resistant as separate reference options", () => {
     const spellResistant = featStub("spell-resistant", "Spell Resistant");
     expect(spellResistant).toBeTruthy();
-    const cards = buildFeatSpecialFeatureCards({ feats: [spellResistant!] });
+    const cards = buildFeatSpecialFeatureCards({ feats: [spellResistant] });
     expect(cards).toHaveLength(1);
     expect(cards[0]?.referenceOptions?.map((option) => option.key)).toEqual([
       "magical-resilience",
@@ -278,11 +282,11 @@ describe("buildFeatSpecialFeatureCards", () => {
 
 describe("computeInitiative", () => {
   it("equals the Dexterity modifier", () => {
-    expect(computeInitiative(3, false)).toBe(3);
+    expect(computeInitiative(3, false, 2)).toBe(3);
   });
 
   it("adds proficiency bonus when Alert applies", () => {
-    expect(computeInitiative(2, true)).toBe(4);
+    expect(computeInitiative(2, true, 2)).toBe(4);
     expect(computeInitiative(2, true, 3)).toBe(5);
   });
 });
@@ -602,11 +606,12 @@ describe("Magic Initiate feats", () => {
       activeFeatKeys: ["magic-initiate-wizard", "magic-connoisseur"],
       featChoicesFor: (featKey) => (featKey === "magic-connoisseur" ? choices : EMPTY_FEAT_CHOICES),
     });
-    expect(trackers.map((tracker) => tracker.spellKey).sort()).toEqual(["misty-step", "shield"]);
+    expect(trackers.map((tracker) => tracker.spellKey).sort(compareCodeUnits)).toEqual(["misty-step", "shield"]);
   });
 
   it("builds feat spellcasting summary when ability is chosen", () => {
     const entries = buildFeatSpellcastingEntries({
+      proficiencyBonus: 2,
       activeFeatKeys: ["magic-initiate-wizard"],
       featChoicesFor: () => ({
         ...EMPTY_FEAT_CHOICES,
@@ -637,7 +642,7 @@ describe("Magic Initiate feats", () => {
 
 describe("origin and PHB feat mechanics", () => {
   it("lists twelve origin feat catalog entries (Magic Initiate split by list)", () => {
-    const origin = originFeats(FEATS).map((feat) => feat.key).sort();
+    const origin = originFeats(FEATS).map((feat) => feat.key).sort(compareCodeUnits);
     expect(origin).toEqual(
       [
         "alert",
@@ -646,7 +651,7 @@ describe("origin and PHB feat mechanics", () => {
         "magic-initiate-wizard",
         "savage-attacker",
         "skilled",
-      ].sort(),
+      ].sort(compareCodeUnits),
     );
   });
 
@@ -678,7 +683,7 @@ describe("origin and PHB feat mechanics", () => {
       proficiencyBonus: 2,
     });
     expect(standalone).toHaveLength(0);
-    const cards = buildFeatSpecialFeatureCards({ feats: [lucky!] });
+    const cards = buildFeatSpecialFeatureCards({ feats: [lucky] });
     expect(cards).toHaveLength(1);
     expect(cards[0]?.useTrackerFeatKey).toBe("lucky");
   });
@@ -690,9 +695,9 @@ describe("origin and PHB feat mechanics", () => {
   });
 
   it("routes Genie Magic limited uses to the Combat Special Traits card", () => {
-    const combat = buildFeatUseTrackers({ activeFeatKeys: ["genie-magic"], uiSurface: "combat" });
-    const standalone = buildFeatUseTrackers({ activeFeatKeys: ["genie-magic"], excludeEmbeddedOnCard: true });
-    const spells = buildFeatUseTrackers({ activeFeatKeys: ["genie-magic"], uiSurface: "spells" });
+    const combat = buildFeatUseTrackers({ proficiencyBonus: 2, activeFeatKeys: ["genie-magic"], uiSurface: "combat" });
+    const standalone = buildFeatUseTrackers({ proficiencyBonus: 2, activeFeatKeys: ["genie-magic"], excludeEmbeddedOnCard: true });
+    const spells = buildFeatUseTrackers({ proficiencyBonus: 2, activeFeatKeys: ["genie-magic"], uiSurface: "spells" });
     expect(combat).toHaveLength(1);
     expect(combat[0]?.maxUses).toBe(1);
     expect(standalone).toHaveLength(0);
@@ -706,37 +711,39 @@ describe("origin and PHB feat mechanics", () => {
     const loveBites = featStub("love-bites", "Love Bites");
     expect(loveBites).toBeTruthy();
     const lists = buildCombatActions({
+      proficiencyBonus: 2,
       speciesKey: null,
       weapons: [],
       abilityModifiers: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 },
-      feats: [loveBites!],
+      feats: [loveBites],
     });
     const card = lists.bonusActions.find((entry) => entry.id === "feat-love-bites-endearing-pain");
     expect(card?.useTrackerFeatKey).toBe("love-bites");
-    expect(buildFeatUseTrackers({ activeFeatKeys: ["love-bites"], excludeEmbeddedOnCard: true })).toHaveLength(0);
+    expect(buildFeatUseTrackers({ proficiencyBonus: 2, activeFeatKeys: ["love-bites"], excludeEmbeddedOnCard: true })).toHaveLength(0);
   });
 
   it("parses Mythal Touched table rows on the Reaction action card", () => {
     const mythal = featStub("mythal-touched", "Mythal Touched", MYTHAL_TABLE_DESC);
     expect(mythal).toBeTruthy();
     const lists = buildCombatActions({
+      proficiencyBonus: 2,
       speciesKey: null,
       weapons: [],
       abilityModifiers: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 },
-      feats: [mythal!],
+      feats: [mythal],
     });
     const ward = lists.reactions.find((card) => card.id === "feat-mythal-touched-mythal-ward");
     expect(ward?.referenceTable?.length).toBeGreaterThanOrEqual(7);
     expect(ward?.referenceTableTitle).toBe("Mythal-Touched Magic");
     expect(ward?.useTrackerFeatKey).toBe("mythal-touched");
-    expect(buildFeatSpecialFeatureCards({ feats: [mythal!] })).toHaveLength(0);
+    expect(buildFeatSpecialFeatureCards({ feats: [mythal] })).toHaveLength(0);
   });
 
   it("computes Inspiring Leader temp HP from level and ASI ability", () => {
     const inspiring = featStub("inspiring-leader", "Inspiring Leader");
     expect(inspiring).toBeTruthy();
     const cards = buildFeatSpecialFeatureCards({
-      feats: [inspiring!],
+      feats: [inspiring],
       level: 4,
       abilityModifiers: { str: 0, dex: 0, con: 0, int: 0, wis: 2, cha: 0 },
       featChoicesFor: () => ({
@@ -749,6 +756,7 @@ describe("origin and PHB feat mechanics", () => {
 
   it("applies Tavern Brawler unarmed damage die in combat actions", () => {
     const lists = buildCombatActions({
+      proficiencyBonus: 2,
       speciesKey: "human",
       weapons: [],
       abilityModifiers: { str: 2, dex: 0, con: 0, int: 0, wis: 0, cha: 0 },

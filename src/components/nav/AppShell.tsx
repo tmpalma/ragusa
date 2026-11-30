@@ -27,7 +27,7 @@ function SidebarNav({ onNavigate }: SidebarNavProps) {
   function signOut() {
     onNavigate?.();
     void endSession("manual").then(() => {
-      navigate("/login", { replace: true });
+      void navigate("/login", { replace: true });
     });
   }
 
@@ -147,7 +147,7 @@ export function AppShell() {
 
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [drawerOpen]);
+  }, [drawerOpen, closeDrawer]);
 
   useEffect(() => {
     const mediaQuery = window.matchMedia("(min-width: 720px)");
@@ -158,7 +158,7 @@ export function AppShell() {
 
     mediaQuery.addEventListener("change", handleChange);
     return () => mediaQuery.removeEventListener("change", handleChange);
-  }, []);
+  }, [closeDrawer]);
 
   useEffect(() => {
     if (!drawerOpen) return;

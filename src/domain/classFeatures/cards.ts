@@ -186,7 +186,7 @@ export function buildClassFeatureCards(input: BuildClassFeatureCardsInput): Clas
           options: optionPickGrant.options,
           picks:
             subclassFeatureOptionPicks[optionPickGrant.choiceKey]?.length === optionPickGrant.count
-              ? subclassFeatureOptionPicks[optionPickGrant.choiceKey]!
+              ? subclassFeatureOptionPicks[optionPickGrant.choiceKey]
               : Array.from({ length: optionPickGrant.count }, () => null),
         }
       : undefined;

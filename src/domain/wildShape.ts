@@ -3,7 +3,6 @@ import type { AbilityId, BeastFormData, SkillId } from "../data/types";
 import type { Character } from "../state/characterState";
 import type { CombatCard } from "./combatActions";
 import { formatModifier } from "./modifiers";
-import { PROFICIENCY_BONUS } from "./proficiency";
 import type { SavingThrowResult } from "./savingThrows";
 import { savingThrowBonus } from "./savingThrows";
 import { skillBonus } from "./skills";
@@ -90,7 +89,7 @@ export function mergedSkillBonuses(
   jackOfAllTrades: boolean,
   choiceBonuses: Partial<Record<SkillId, number>>,
   beast: BeastFormData | null,
-  proficiencyBonus = PROFICIENCY_BONUS,
+  proficiencyBonus: number,
 ): Record<SkillId, number> {
   return Object.fromEntries(
     SKILLS.map((skill) => {
@@ -111,7 +110,7 @@ export function mergedSavingThrows(
   abilityModifiers: Record<AbilityId, number>,
   classProficiencies: AbilityId[],
   beast: BeastFormData | null,
-  proficiencyBonus = PROFICIENCY_BONUS,
+  proficiencyBonus: number,
 ): Record<AbilityId, SavingThrowResult> {
   const abilities: AbilityId[] = ["str", "dex", "con", "int", "wis", "cha"];
   return Object.fromEntries(

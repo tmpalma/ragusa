@@ -34,7 +34,7 @@ describe("eldritch invocation option picks", () => {
 
   it("filters level 2 invocations at level 1", () => {
     const options = invocationOptionsForLevel(
-      classFeatureOptionPickGrantsForSurface(warlock, 2, "combat")[0]!.options,
+      classFeatureOptionPickGrantsForSurface(warlock, 2, "combat")[0].options,
       1,
     );
     expect(options.map((option) => option.key)).toEqual([

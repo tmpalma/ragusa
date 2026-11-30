@@ -123,21 +123,17 @@ export function CreaturePane({ entry }: CreaturePaneProps) {
   }
 
   const summaryActions =
-    definition.supportsDismiss && summoned && !instance.dismissed ? (
+    definition.supportsDismiss && summoned ? (
       <button
         type="button"
         className={spellStyles.spellDescRemove}
-        onClick={(event) => handleSummaryActionClick(event, () => dispatch({ type: "DISMISS_TRACKED_CREATURE", id }))}
+        onClick={(event) =>
+          handleSummaryActionClick(event, () =>
+            dispatch({ type: instance.dismissed ? "RECALL_TRACKED_CREATURE" : "DISMISS_TRACKED_CREATURE", id }),
+          )
+        }
       >
-        {t("companions.dismiss")}
-      </button>
-    ) : definition.supportsDismiss && summoned && instance.dismissed ? (
-      <button
-        type="button"
-        className={spellStyles.spellDescRemove}
-        onClick={(event) => handleSummaryActionClick(event, () => dispatch({ type: "RECALL_TRACKED_CREATURE", id }))}
-      >
-        {t("companions.recall")}
+        {instance.dismissed ? t("companions.recall") : t("companions.dismiss")}
       </button>
     ) : null;
 

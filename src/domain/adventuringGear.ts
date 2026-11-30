@@ -76,13 +76,13 @@ export function mergeAttunedKeysIntoAdventuringGear(
 }
 
 const ARTISAN_DESC_LINE =
-  /^-\s*\*\*(Ability|Utilize|Craft):?\.\*\*\s*(.+)$/i;
+  /^-\s*\*\*(Ability|Utilize|Craft):?\.\*\*\s*(\S.*)$/i;
 
 export function parseStructuredGearDesc(desc: string): StructuredGearDescParts {
   const parts: StructuredGearDescParts = {};
 
   for (const line of desc.split("\n")) {
-    const match = line.trim().match(ARTISAN_DESC_LINE);
+    const match = ARTISAN_DESC_LINE.exec(line.trim());
     if (!match) continue;
     const [, label, value] = match;
     const normalized = label.toLowerCase();

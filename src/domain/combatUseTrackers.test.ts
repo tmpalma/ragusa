@@ -9,6 +9,6 @@ describe("usesPerRestLabelKey", () => {
 
   it("maps long recovery and missing values to long-rest label", () => {
     expect(usesPerRestLabelKey("long")).toBe("combat.usesPerLongRest");
-    expect(usesPerRestLabelKey(undefined)).toBe("combat.usesPerLongRest");
+    expect(usesPerRestLabelKey()).toBe("combat.usesPerLongRest");
   });
 });

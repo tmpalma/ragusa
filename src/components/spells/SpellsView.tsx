@@ -589,7 +589,9 @@ export function SpellsView() {
             );
           })}
         </section>
-      ) : spellcasting ? (
+      ) : null}
+
+      {!showMulticlassClassSections && spellcasting ? (
         <section className={`${styles.section} ${styles.classSpellcastingSection}`}>
           {isSingleClassWarlock ? <WarlockPactSpellBlocks embedded /> : null}
 
@@ -832,7 +834,8 @@ export function SpellsView() {
             </CollapsiblePane>
           ))}
         </section>
-      ) : character.classKey && (spellcasting || grantedSpells.length > 0) ? (
+      ) : null}
+      {characterSpells.length === 0 && character.classKey && (spellcasting || grantedSpells.length > 0) ? (
         <p className={sheetStyles.hint}>{t("spells.noSpellsSelected")}</p>
       ) : null}
 

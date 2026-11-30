@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type SubmitEvent } from "react";
 import { useNavigate } from "react-router";
 import { LanguageSwitcher } from "../components/nav/LanguageSwitcher";
 import { MeasurementSwitcher } from "../components/nav/MeasurementSwitcher";
@@ -24,11 +24,11 @@ export function LoginPage() {
   useEffect(() => {
     if (status === "loading") return;
     if (session) {
-      navigate(consumeReturnPath(), { replace: true });
+      void navigate(consumeReturnPath(), { replace: true });
     }
   }, [status, session, navigate]);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const nextEmail = normalizeEmail(email);
     if (!isValidEmail(nextEmail)) {

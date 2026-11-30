@@ -72,16 +72,17 @@ describe("effectsIfActive", () => {
 describe("effective overlays", () => {
   it("adds +1 to longsword attack and damage", () => {
     const longsword = weapon("longsword");
-    const mundane = computeWeaponAttack(longsword, FIGHTER_MODS, undefined, 0, true);
+    const mundane = computeWeaponAttack(longsword, FIGHTER_MODS, 2, 0, true);
     const piece = { id: "w1", key: "longsword", variantKey: "weapon-plus-1" };
     const bonus = bonusWeaponAmount(piece);
-    const magic = computeWeaponAttack(longsword, FIGHTER_MODS, undefined, bonus, true, null, bonus);
+    const magic = computeWeaponAttack(longsword, FIGHTER_MODS, 2, bonus, true, null, bonus);
     expect(mundane.attackBonus).toBe(5);
     expect(mundane.damage).toBe("1d8+3 Slashing");
     expect(magic.attackBonus).toBe(6);
     expect(magic.damage).toBe("1d8+4 Slashing");
 
     const lists = buildCombatActions({
+      proficiencyBonus: 2,
       speciesKey: null,
       weapons: [piece],
       abilityModifiers: FIGHTER_MODS,
@@ -98,6 +99,7 @@ describe("effective overlays", () => {
     const piece = { id: "w1", key: "longsword", variantKey: "defender" };
     expect(bonusWeaponAmount(piece)).toBe(0);
     const lists = buildCombatActions({
+      proficiencyBonus: 2,
       speciesKey: null,
       weapons: [piece],
       abilityModifiers: FIGHTER_MODS,
@@ -160,7 +162,7 @@ describe("derived AC", () => {
       level: 1,
       classFeatureChoices: {},
       subclassKey: null,
-      featContributions: collectFeatContributions([], () => EMPTY_FEAT_CHOICES, {} as never, []),
+      featContributions: collectFeatContributions([], () => EMPTY_FEAT_CHOICES, {} as never, [], 2),
       grantedArmorPieceLabels: ["Elven Chain Mail"],
     });
     expect(formatTrainingArmorLine(summary, (key) => key)).toContain("Elven Chain Mail");
@@ -232,6 +234,7 @@ describe("magic ammunition combat", () => {
     expect(ammoBonus).toBe(1);
 
     const lists = buildCombatActions({
+      proficiencyBonus: 2,
       speciesKey: null,
       weapons: [{ id: "w1", key: "longbow" }],
       abilityModifiers: FIGHTER_MODS,

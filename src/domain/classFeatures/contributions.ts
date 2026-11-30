@@ -100,12 +100,9 @@ export function resolveHitPointPoolMax(
   formula: HitPointPoolFormula,
   context: ResolveLimitedUsesContext,
 ): number {
-  switch (formula.kind) {
-    case "twiceLevelPlusAbility": {
-      const mod = context.abilityModifiers[formula.ability] ?? 0;
-      return Math.max(0, context.level * 2 + mod);
-    }
-  }
+  // "twiceLevelPlusAbility" is the only formula kind today.
+  const mod = context.abilityModifiers[formula.ability] ?? 0;
+  return Math.max(0, context.level * 2 + mod);
 }
 
 /** 2024 Bardic Inspiration die size by bard level (d6 → d8 → d10 → d12). */
@@ -220,7 +217,7 @@ export function buildClassFeatureUseTrackers(
       catalogEntityKey: `${classData.key}.subclass.${subclassData?.key}.feature.${card.key}`,
       name: card.name,
       maxUses: resolveLimitedUses(card.limitedUses!, { level, abilityModifiers }),
-      restRecovery: "long" as RestRecovery,
+      restRecovery: "long" as const,
     }));
 
   return [...featureTrackers, ...optionTrackers];
@@ -505,7 +502,7 @@ export function resolveArmorClassFormulaSelection(
   selectedKey: string | null | undefined,
 ): ArmorClassFormulaOption | null {
   if (options.length === 0) return null;
-  if (options.length === 1) return options[0]!;
+  if (options.length === 1) return options[0];
   if (!selectedKey) return null;
   return options.find((option) => option.key === selectedKey) ?? null;
 }

@@ -77,7 +77,7 @@ export function featChoicesResolverForCharacter(
   const slots = activeFeatSlots(character);
   return (featKey, slotIndex) => {
     if (slotIndex != null && slots[slotIndex]?.featKey === featKey) {
-      return featChoicesForSlot(character, slots[slotIndex]!.source);
+      return featChoicesForSlot(character, slots[slotIndex].source);
     }
     return featChoicesForKey(
       featKey,
@@ -100,7 +100,7 @@ export function findActiveFeatSlot(
   const slots = activeFeatSlots(character);
   const slotIndex = slots.findIndex((slot) => slot.featKey === featKey);
   if (slotIndex < 0) return null;
-  return { slot: slots[slotIndex]!, slotIndex };
+  return { slot: slots[slotIndex], slotIndex };
 }
 
 export function featWeaponMasteryPicksFromCharacter(character: Character): string[] {

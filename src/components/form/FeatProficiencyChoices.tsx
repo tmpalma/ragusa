@@ -146,6 +146,10 @@ export function FeatProficiencyChoices({
     return weapon?.mastery ? `${name} (${tGlossary("weaponProperty", weapon.mastery)})` : name;
   }
 
+  const isSkillExpert = featKey === "skill-expert";
+  const showGeneralPicks = pickCount > 0 && !isSkillExpert;
+  const usesInstrumentPicker = featUsesCappedMusicalInstrumentPicker(proficiencyGrant);
+
   return (
     <>
       {!prerequisiteResult.met ? (
@@ -154,7 +158,7 @@ export function FeatProficiencyChoices({
         </p>
       ) : null}
 
-      {pickCount > 0 && featKey === "skill-expert" ? (
+      {pickCount > 0 && isSkillExpert ? (
         <>
           {[0, 1].map((slotIndex) => {
             const options = availableFeatProficiencyOptions(
@@ -181,50 +185,52 @@ export function FeatProficiencyChoices({
                 }
                 options={options.map((option) => ({
                   key: option.id,
-                  label: t(`rules.skill.${option.id}` as `rules.skill.${typeof option.id}`),
+                  label: t(`rules.skill.${option.id}`),
                 }))}
               />
             );
           })}
         </>
-      ) : pickCount > 0 ? (
-        featUsesCappedMusicalInstrumentPicker(proficiencyGrant) ? (
-          <MusicalInstrumentCappedPickList
-            id={`${idPrefix}-musical-instrument-select`}
-            selectedKeys={featToolPicks(proficiencyPicks)}
-            maxCount={pickCount}
-            options={availableFeatProficiencyOptions(
-              proficiencyPicks,
-              takenSkillsForFeatPicker(sources, featSkillPicks, -1),
-              takenTools,
-              -1,
-              proficiencyGrant,
-            )
-              .filter((option): option is Extract<FeatProficiencyPick, { kind: "tool" }> => option.kind === "tool")
-              .map((option) => option.id)}
-            onAdd={(toolId) => {
-              const index = firstEmptyFeatProficiencySlot(proficiencyPicks);
-              if (index < 0) return;
-              onPickChange(index, { kind: "tool", id: toolId });
-            }}
-            onRemove={(toolId) => {
-              const index = featToolPickSlotForId(proficiencyPicks, toolId);
-              if (index < 0) return;
-              onPickChange(index, null);
-            }}
-          />
-        ) : (
-          <FeatProficiencyCappedPickList
-            id={`${idPrefix}-proficiency-select`}
-            proficiencyPicks={proficiencyPicks}
-            maxCount={pickCount}
-            takenSkills={takenSkillsForFeatPicker(sources, featSkillPicks, -1)}
-            takenTools={takenTools}
-            proficiencyGrant={proficiencyGrant}
-            proficiencyContext={proficiencyContext}
-            onPickChange={onPickChange}
-          />
-        )
+      ) : null}
+
+      {showGeneralPicks && usesInstrumentPicker ? (
+        <MusicalInstrumentCappedPickList
+          id={`${idPrefix}-musical-instrument-select`}
+          selectedKeys={featToolPicks(proficiencyPicks)}
+          maxCount={pickCount}
+          options={availableFeatProficiencyOptions(
+            proficiencyPicks,
+            takenSkillsForFeatPicker(sources, featSkillPicks, -1),
+            takenTools,
+            -1,
+            proficiencyGrant,
+          )
+            .filter((option): option is Extract<FeatProficiencyPick, { kind: "tool" }> => option.kind === "tool")
+            .map((option) => option.id)}
+          onAdd={(toolId) => {
+            const index = firstEmptyFeatProficiencySlot(proficiencyPicks);
+            if (index < 0) return;
+            onPickChange(index, { kind: "tool", id: toolId });
+          }}
+          onRemove={(toolId) => {
+            const index = featToolPickSlotForId(proficiencyPicks, toolId);
+            if (index < 0) return;
+            onPickChange(index, null);
+          }}
+        />
+      ) : null}
+
+      {showGeneralPicks && !usesInstrumentPicker ? (
+        <FeatProficiencyCappedPickList
+          id={`${idPrefix}-proficiency-select`}
+          proficiencyPicks={proficiencyPicks}
+          maxCount={pickCount}
+          takenSkills={takenSkillsForFeatPicker(sources, featSkillPicks, -1)}
+          takenTools={takenTools}
+          proficiencyGrant={proficiencyGrant}
+          proficiencyContext={proficiencyContext}
+          onPickChange={onPickChange}
+        />
       ) : null}
 
       {fixedToolIds.length > 0 ? (

@@ -178,6 +178,7 @@ function buildWeaponAttackCard(input: {
   cardId: string;
   displayName: string;
   abilityModifiers: Record<AbilityId, number>;
+  proficiencyBonus: number;
   rangedAttackBonus: number;
   lightExtraAttackAddsAbilityMod: boolean;
   weaponMasteryPicks: Set<string>;
@@ -214,7 +215,7 @@ function buildWeaponAttackCard(input: {
   const attack = computeWeaponAttack(
     input.weaponData,
     input.abilityModifiers,
-    undefined,
+    input.proficiencyBonus,
     extraAttackBonus,
     proficient,
     input.martialArtsDie,
@@ -224,11 +225,8 @@ function buildWeaponAttackCard(input: {
   const hasMastery = input.weaponMasteryPicks.has(input.weaponData.key) && input.weaponData.mastery;
   const propertyText =
     input.weaponData.properties.length > 0 ? input.weaponData.properties.join(", ") : "";
-  const description = hasMastery
-    ? propertyText
-      ? `${propertyText} · Mastery: ${input.weaponData.mastery}`
-      : `Mastery: ${input.weaponData.mastery}`
-    : propertyText;
+  const masteryText = hasMastery ? `Mastery: ${input.weaponData.mastery}` : "";
+  const description = [propertyText, masteryText].filter(Boolean).join(" · ");
   const isLight = weaponHasProperty(input.weaponData, "Light");
   const offHandDamage =
     isLight && !input.lightExtraAttackAddsAbilityMod ? attack.offHandDamage : undefined;
@@ -288,7 +286,7 @@ function featActionCards(feats: FeatData[]): Record<ActionTiming, CombatCard[]> 
       }
       for (const [timing, group] of byTiming) {
         if (group.length === 1) {
-          const option = group[0]!;
+          const option = group[0];
           cards[timing].push(
             enrichFeatActionCard(
               {
@@ -325,13 +323,11 @@ function featActionCards(feats: FeatData[]): Record<ActionTiming, CombatCard[]> 
 
     if (definition?.combatSurface && !definition.actionTiming && !definition.actionTimings?.length) continue;
 
+    const classifiedTiming = classifyActionEconomy(feat.desc);
+    const fallbackTimings = classifiedTiming ? [classifiedTiming] : [];
     const timings =
       definition?.actionTimings ??
-      (definition?.combatSurface && definition.actionTiming
-        ? [definition.actionTiming]
-        : classifyActionEconomy(feat.desc)
-          ? [classifyActionEconomy(feat.desc)!]
-          : []);
+      (definition?.combatSurface && definition.actionTiming ? [definition.actionTiming] : fallbackTimings);
 
     for (const timing of timings) {
       if (!timing) continue;
@@ -352,6 +348,7 @@ export function buildCombatActions(input: {
   speciesKey: string | null;
   weapons: CharacterWeapon[];
   abilityModifiers: Record<AbilityId, number>;
+  proficiencyBonus: number;
   feats: FeatData[];
   rangedAttackBonus?: number;
   lightExtraAttackAddsAbilityMod?: boolean;
@@ -376,7 +373,7 @@ export function buildCombatActions(input: {
   const resolvedWeapons = ownedWeapons(input.weapons);
   const unarmed = computeUnarmedStrike(
     input.abilityModifiers,
-    undefined,
+    input.proficiencyBonus,
     input.martialArtsDie,
     input.unarmedDamageDie,
   );
@@ -391,6 +388,7 @@ export function buildCombatActions(input: {
 
   const sharedWeaponCardInput = {
     abilityModifiers: input.abilityModifiers,
+    proficiencyBonus: input.proficiencyBonus,
     rangedAttackBonus,
     lightExtraAttackAddsAbilityMod,
     weaponMasteryPicks: masterySet,

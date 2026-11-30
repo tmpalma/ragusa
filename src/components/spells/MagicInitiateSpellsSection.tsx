@@ -87,7 +87,7 @@ export function MagicInitiateSpellsSection({
 
   const paneTitle =
     magicInitiateFeatKeys.length === 1
-      ? tEntity("catalog.feats", magicInitiateFeatKeys[0]!, "name", magicInitiateFeatKeys[0]!)
+      ? tEntity("catalog.feats", magicInitiateFeatKeys[0], "name", magicInitiateFeatKeys[0])
       : t("spells.magicInitiateSection");
 
   const featBlocks = magicInitiateFeatKeys.map((featKey) => {

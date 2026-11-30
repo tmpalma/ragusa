@@ -57,9 +57,18 @@ import { ResourceCounter } from "../combat/ResourceCounter";
 import { ConfirmRemoveButton } from "../confirm/ConfirmRemoveButton";
 import { CappedPickList } from "../form/CappedPickList";
 import { Combobox } from "../form/Combobox";
+import { attunementLabel } from "./attunementLabel";
 import combatStyles from "../combat/Combat.module.css";
 import styles from "./Equipment.module.css";
 
+
+function localizedCatalogEntryName(
+  entry: { key: string; name: string; kind: string },
+  tEntity: (catalogPrefix: string, entityKey: string, field: string, fallback?: string) => string,
+): string {
+  const catalogPrefix = entry.kind === "gear" ? "catalog.adventuringGear" : "catalog.magicItems";
+  return tEntity(catalogPrefix, entry.key, "name", entry.name);
+}
 function currencyAbbreviations(t: (key: string) => string): Record<CurrencyDenomination, string> {
   return {
     pp: t("equipment.currencyAbbr.pp"),
@@ -308,7 +317,8 @@ export function MagicItemsSection() {
             ))}
           </div>
         </CollapsiblePane>
-      ) : displayItems.length === 0 ? (
+      ) : null}
+      {wondrousDisplayItems.length === 0 && displayItems.length === 0 ? (
         <p className={styles.hint}>{t("equipment.noMagicItems")}</p>
       ) : null}
     </section>
@@ -457,11 +467,7 @@ function AdventuringGearDescriptionCard({
     const item = resolved.item;
     const rarity = t(`equipment.rarity.${item.rarity}`);
     const category = t(`equipment.magicItemCategory.${item.category}`);
-    const attuneNote = item.requiresAttunement
-      ? item.attuneNote
-        ? `${t("equipment.attunement")} (${item.attuneNote})`
-        : t("equipment.attunement")
-      : null;
+    const attuneNote = attunementLabel(item, t);
     const attuneStatus =
       item.requiresAttunement && (isAttuned ? t("equipment.attuned") : t("equipment.notAttuned"));
     const actionVisible = !item.requiresAttunement || isAttuned;
@@ -515,15 +521,13 @@ function AdventuringGearDescriptionCard({
         />
       </div>
       {isGearPack(itemKey) ? <PackSuppliesCounters entry={entry} /> : null}
-      {structuredParts ? (
-        <StructuredGearDescSections parts={structuredParts} t={t} />
-      ) : item.desc ? (
+      {structuredParts ? <StructuredGearDescSections parts={structuredParts} t={t} /> : null}
+      {!structuredParts && item.desc ? (
         <CatalogProse className={combatStyles.description}>
           {formatProse(tEntity("catalog.adventuringGear", itemKey, "desc", item.desc))}
         </CatalogProse>
-      ) : (
-        <p className={styles.hint}>{t("equipment.noItemDescription")}</p>
-      )}
+      ) : null}
+      {!structuredParts && !item.desc ? <p className={styles.hint}>{t("equipment.noItemDescription")}</p> : null}
     </AdventuringGearCollapsibleCard>
   );
 }
@@ -542,12 +546,7 @@ export function AdventuringGearSection() {
   const filteredCatalog = filterEquipmentPickCatalog(catalog, picked, showTypeFilter ? filterKey : null);
   const localizedOptions = filteredCatalog.map((entry) => ({
     key: entry.key,
-    label:
-      entry.filterKey === "homebrew"
-        ? entry.name
-        : entry.kind === "gear"
-          ? tEntity("catalog.adventuringGear", entry.key, "name", entry.name)
-          : tEntity("catalog.magicItems", entry.key, "name", entry.name),
+    label: entry.filterKey === "homebrew" ? entry.name : localizedCatalogEntryName(entry, tEntity),
     group: filterKey == null ? equipmentFilterLabel(entry.filterKey, t, tEntity) : undefined,
   }));
   const options = sortEquipmentPickComboboxOptionsByLabel(

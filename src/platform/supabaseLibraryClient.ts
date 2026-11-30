@@ -1,4 +1,3 @@
-import type { HomebrewItemData } from "../domain/homebrewItems";
 import {
   LibraryClientError,
   type LibraryCampaign,
@@ -46,19 +45,28 @@ async function invokeLibrary<T>(email: string, op: string, payload: Record<strin
   if (!supabase) {
     throw new Error("Supabase is not configured.");
   }
-  const { data, error } = await supabase.functions.invoke("library", {
+  const response = await supabase.functions.invoke<LibraryInvokeResponse<T>>("library", {
     body: { op, email, ...payload },
   });
-  if (error) {
+  const invokeError: unknown = response.error;
+  if (invokeError) {
     const fromHttp = await responseBodyToLibraryErr(
-      "context" in error ? (error as { context?: unknown }).context : undefined,
+      typeof invokeError === "object" && "context" in invokeError
+        ? invokeError.context
+        : undefined,
     );
     if (fromHttp) {
       throwLibraryInvokeFailure(fromHttp);
     }
-    throw new Error(error.message || "Library request failed.");
+    const message =
+      typeof invokeError === "object" &&
+      "message" in invokeError &&
+      typeof invokeError.message === "string"
+        ? invokeError.message
+        : "";
+    throw new Error(message || "Library request failed.");
   }
-  const parsed = data as LibraryInvokeResponse<T> | null;
+  const parsed = response.data;
   if (!parsed || typeof parsed !== "object" || !("ok" in parsed)) {
     throw new Error("Library returned an invalid response.");
   }
@@ -145,7 +153,7 @@ export function createSupabaseLibraryClient(): LibraryClient {
     createHomebrewItem(email, input) {
       return invokeLibrary(email, "createHomebrewItem", {
         campaignIds: input.campaignIds,
-        data: input.data as HomebrewItemData,
+        data: input.data,
       });
     },
 

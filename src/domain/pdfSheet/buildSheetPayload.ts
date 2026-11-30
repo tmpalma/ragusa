@@ -216,15 +216,11 @@ function equipmentLines(
     carriedGearKeys.add(entry.key);
     const resolved = resolveEquipmentPick(entry.key);
     const fallbackName = resolved?.item.name ?? entry.key;
+    const catalogNamespace = resolved?.kind === "magic" ? "catalog.magicItems" : "catalog.adventuringGear";
     const label =
       resolved?.kind === "homebrew"
         ? fallbackName
-        : catalogName(
-            entityName,
-            resolved?.kind === "magic" ? "catalog.magicItems" : "catalog.adventuringGear",
-            entry.key,
-            fallbackName,
-          );
+        : catalogName(entityName, catalogNamespace, entry.key, fallbackName);
     lines.push(entry.quantity > 1 ? `${label} ×${entry.quantity}` : label);
   }
 

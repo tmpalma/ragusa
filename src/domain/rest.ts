@@ -136,7 +136,7 @@ function restoreFeatUsesOnShortRest(character: Character): Record<string, number
   let next = character.featSpellUses;
   let changed = false;
   for (const storageKey of Object.keys(next)) {
-    const featKey = storageKey.includes(":") ? storageKey.split(":")[0]! : storageKey;
+    const featKey = storageKey.includes(":") ? storageKey.split(":")[0] : storageKey;
     if (!recoverKeys.has(featKey)) continue;
     if (!changed) {
       next = { ...character.featSpellUses };

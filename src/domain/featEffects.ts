@@ -22,7 +22,7 @@ import { BACKGROUND_FEAT_DEFINITIONS } from "./backgroundFeatDefinitions";
 import { POST2024_FEAT_DEFINITIONS } from "./post2024FeatDefinitions.js";
 import { applyPost2024FeatMechanics } from "./post2024FeatMechanics.js";
 import { abilityModifier } from "./modifiers";
-import { PROFICIENCY_BONUS } from "./proficiency";
+import { PROFICIENCY_BONUS, proficiencyBonusForLevel } from "./proficiency";
 import { computeSpellcasting, type SpellcastingSummary } from "./spellcasting";
 import { weaponHasProperty } from "./weaponAttack";
 import {
@@ -433,7 +433,8 @@ export function featExpertiseSkillIds(
   featChoicesFor: (featKey: string, slotIndex?: number) => FeatChoices,
   baseAbilityScores: Record<AbilityId, number>,
 ): SkillId[] {
-  return collectFeatContributions(activeFeatKeys, featChoicesFor, baseAbilityScores, []).expertiseSkillIds;
+  // Expertise doesn't depend on proficiency bonus, so any value works here.
+  return collectFeatContributions(activeFeatKeys, featChoicesFor, baseAbilityScores, [], 0).expertiseSkillIds;
 }
 
 export function featChoicesForKey(
@@ -602,12 +603,6 @@ export function initialFeatChoicesForFeat(featKey: string | null): FeatChoices {
       effect.type === "ability_score_increase",
   );
 
-  const needsDamageTypePick = definition.effects.some(
-    (effect) => effect.type === "resistance" && effect.chooseDamageType,
-  );
-
-  const needsWeaponMasteryPick = definition.featKey === "weapon-master";
-
   return {
     proficiencyPicks: Array.from({ length: skillCount + expertiseCount }, () => null),
     abilityIncreases: defaultAbilityIncreasesForEffect(abilityIncrease),
@@ -627,8 +622,8 @@ export function initialFeatChoicesForFeat(featKey: string | null): FeatChoices {
       },
       () => null,
     ),
-    damageTypePick: needsDamageTypePick ? null : null,
-    weaponMasteryPick: needsWeaponMasteryPick ? null : null,
+    damageTypePick: null,
+    weaponMasteryPick: null,
   };
 }
 
@@ -654,7 +649,7 @@ export function featGrantSpellPickContext(
   featKey: string,
   pickKind: "cantrip" | "spell",
   pickIndex: number,
-  proficiencyBonus: number = PROFICIENCY_BONUS,
+  proficiencyBonus: number,
 ): { effect: GrantSpellsEffect; pickLevel: number } | null {
   let offset = 0;
   for (const effect of featGrantSpellsEffects(featKey)) {
@@ -752,6 +747,7 @@ export function collectFeatContributions(
   featChoicesFor: (featKey: string, slotIndex?: number) => FeatChoices,
   baseAbilityScores: Record<AbilityId, number>,
   wornArmor: ArmorData[],
+  proficiencyBonus: number,
 ): FeatContributions {
   const contributions: FeatContributions = {
     abilityScoreBonuses: {},
@@ -813,7 +809,7 @@ export function collectFeatContributions(
           break;
         case "weapon_damage_bonus": {
           const amount =
-            effect.amountFormula === "proficiency_bonus" ? PROFICIENCY_BONUS : (effect.amount ?? 0);
+            effect.amountFormula === "proficiency_bonus" ? proficiencyBonus : (effect.amount ?? 0);
           contributions.weaponDamageBonusRules.push({ amount, filter: effect.filter });
           break;
         }
@@ -978,6 +974,7 @@ export function hitPointBonusFromFeats(activeFeatKeys: string[], level: number):
     () => EMPTY_FEAT_CHOICES,
     {} as Record<AbilityId, number>,
     [],
+    proficiencyBonusForLevel(level),
   );
   return contributions.hpPerLevel * level;
 }
@@ -1284,12 +1281,9 @@ export function availableFeatProficiencyOptions(
   const slotKind =
     context.featKey && slotIndex >= 0 ? featProficiencySlotKind(context.featKey, slotIndex) : "proficiency";
   const expertiseEffect = context.featKey ? featExpertiseGrantEffect(context.featKey) : null;
-  const allowedSkills =
-    slotKind === "expertise" && expertiseEffect?.skillIds
-      ? new Set(expertiseEffect.skillIds)
-      : grantEffect?.skillIds
-        ? new Set(grantEffect.skillIds)
-        : null;
+  const allowedSkillIds =
+    slotKind === "expertise" && expertiseEffect?.skillIds ? expertiseEffect.skillIds : grantEffect?.skillIds;
+  const allowedSkills = allowedSkillIds ? new Set(allowedSkillIds) : null;
 
   const proficientSet = new Set(context.proficientSkills ?? []);
   picks.forEach((pick, index) => {
@@ -1301,11 +1295,10 @@ export function availableFeatProficiencyOptions(
     slotKind === "expertise" || slotKind === "proficiencyOrExpertise"
       ? true
       : (grantEffect?.allowSkills ?? true);
-  const allowedToolIds = grantEffect?.toolIds
-    ? new Set<ToolId>(grantEffect.toolIds)
-    : grantEffect?.toolCategories
-      ? new Set<ToolId>(grantEffect.toolCategories.flatMap((category) => toolsInCategories([category])))
-      : null;
+  const allowedToolList =
+    grantEffect?.toolIds ??
+    grantEffect?.toolCategories?.flatMap((category) => toolsInCategories([category]));
+  const allowedToolIds = allowedToolList ? new Set<ToolId>(allowedToolList) : null;
 
   const options: FeatProficiencyPick[] = [];
   if (allowSkills || slotKind !== "proficiency") {
@@ -1400,12 +1393,12 @@ export interface FeatUseTracker {
 
 export function buildFeatUseTrackers(input: {
   activeFeatKeys: string[];
-  proficiencyBonus?: number;
+  proficiencyBonus: number;
   abilityModifiers?: Record<AbilityId, number>;
   uiSurface?: "spells" | "combat";
   excludeEmbeddedOnCard?: boolean;
 }): FeatUseTracker[] {
-  const proficiencyBonus = input.proficiencyBonus ?? PROFICIENCY_BONUS;
+  const proficiencyBonus = input.proficiencyBonus;
   const abilityModifiers = input.abilityModifiers ?? ({} as Record<AbilityId, number>);
   const trackers: FeatUseTracker[] = [];
 
@@ -1484,9 +1477,9 @@ export function buildFeatSpellcastingEntries(input: {
   activeFeatKeys: string[];
   featChoicesFor: (featKey: string, slotIndex?: number) => FeatChoices;
   abilityModifiers: Record<AbilityId, number>;
-  proficiencyBonus?: number;
+  proficiencyBonus: number;
 }): FeatSpellcastingEntry[] {
-  const proficiencyBonus = input.proficiencyBonus ?? PROFICIENCY_BONUS;
+  const proficiencyBonus = input.proficiencyBonus;
   const entries: FeatSpellcastingEntry[] = [];
 
   for (const [index, featKey] of input.activeFeatKeys.entries()) {

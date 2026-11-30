@@ -1,4 +1,5 @@
 import { FEATS, findByKey } from "../data";
+import { proficiencyBonusForLevel } from "./proficiency";
 import type { ArmorCategory, ClassData, WeaponProficiencyGrant } from "../data/types";
 import type { Character } from "../state/characterState";
 import { abilityScoresAfterIncreases } from "./abilityScoreIncreases";
@@ -41,6 +42,7 @@ function hasArmorCategoryTraining(
     featChoicesResolverForCharacter(character),
     character.abilityScores,
     [],
+    proficiencyBonusForLevel(character.level),
   );
   const summary = buildTrainingSummary({
     classData,

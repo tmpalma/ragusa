@@ -32,7 +32,7 @@ export function overviewHitPointsDisplay(input: {
   const tempActive =
     temporaryHitPointsMax != null && temporaryHitPointsRemaining != null && temporaryHitPointsRemaining > 0;
   const tempSuffix = tempActive ? `+${temporaryHitPointsRemaining}` : "";
-  const current = baseCurrent + (tempActive ? temporaryHitPointsRemaining! : 0);
+  const current = baseCurrent + (tempActive ? temporaryHitPointsRemaining : 0);
 
   return { current, max, tempSuffix };
 }
@@ -156,7 +156,7 @@ export function resolveHitDicePools(input: {
     dice.length === 1 && Object.keys(input.hitDiceRemaining).length === 0;
 
   return dice.map((die) => {
-    const max = input.maxByDie[die]!;
+    const max = input.maxByDie[die];
     const stored = input.hitDiceRemaining[die];
     let current: number;
     if (stored != null) {
@@ -182,7 +182,7 @@ export function computeHitPointsFromLevelPath(
 
   let classHp = 0;
   for (let index = 0; index < levelPath.length; index++) {
-    const hitDie = resolveHitDie(levelPath[index]!);
+    const hitDie = resolveHitDie(levelPath[index]);
     classHp +=
       index === 0 ? hitDie + conModifier : averageHitDieGainPerLevel(hitDie) + conModifier;
   }

@@ -30,7 +30,7 @@ function formatQuantity(value: number): string {
   const rounded = Math.round(value * 100) / 100;
   if (Object.is(rounded, -0) || rounded === 0) return "0";
   if (Number.isInteger(rounded)) return String(rounded);
-  return rounded.toFixed(2).replace(/\.?0+$/, "");
+  return String(Number(rounded.toFixed(2)));
 }
 
 function fromStep(

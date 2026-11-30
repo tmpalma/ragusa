@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type SubmitEvent } from "react";
 import type { CurrencyDenomination } from "../../data/types";
 import { parseMassInput, parseOptionalRangeInput } from "../../domain/homebrewItemInput";
 import {
@@ -55,6 +55,11 @@ function buildHomebrewData(
     cost: { amount: costAmount, denomination: form.costDenomination },
     ...(range ? { range } : {}),
   };
+}
+
+/** Form text for a stored range: metric uses a decimal comma when meters were saved. */
+function rangeInputValue(feet: number, meters: number | null | undefined, system: string): string {
+  return system === "metric" && meters != null ? String(meters).replace(".", ",") : String(feet);
 }
 
 function loadCampaignItems(binding: { email: string; campaignId: string }) {
@@ -130,18 +135,8 @@ export function CampaignItemsSection() {
           : String(record.data.weightLb),
       costAmount: String(record.data.cost.amount),
       costDenomination: record.data.cost.denomination,
-      rangeNormal:
-        range && system === "metric" && range.normalMeters != null
-          ? String(range.normalMeters).replace(".", ",")
-          : range
-            ? String(range.normalFeet)
-            : "",
-      rangeLong:
-        range && system === "metric" && range.longMeters != null
-          ? String(range.longMeters).replace(".", ",")
-          : range
-            ? String(range.longFeet)
-            : "",
+      rangeNormal: range ? rangeInputValue(range.normalFeet, range.normalMeters, system) : "",
+      rangeLong: range ? rangeInputValue(range.longFeet, range.longMeters, system) : "",
       campaignIds: [...record.campaignIds],
     });
     setError(null);
@@ -160,7 +155,7 @@ export function CampaignItemsSection() {
     }
   }
 
-  async function handleSubmit(event: FormEvent) {
+  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!campaignBinding) return;
     const data = buildHomebrewData(form, system);

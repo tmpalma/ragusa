@@ -15,6 +15,7 @@ import {
   weaponCarriedWeightLb,
   weaponQuantity,
 } from "./ammunition";
+import { compareCodeUnits } from "./compareStrings";
 
 function magicAmmoStack(
   id: string,
@@ -89,7 +90,7 @@ describe("ownedAmmoTypes", () => {
       weapons: [{ id: "w1", key: "longbow" }],
       ammunitionRemaining: { bolts: 5 },
     };
-    expect(ownedAmmoTypes(character, WEAPONS).sort()).toEqual(["arrows", "bolts"]);
+    expect(ownedAmmoTypes(character, WEAPONS).sort(compareCodeUnits)).toEqual(["arrows", "bolts"]);
   });
 
   it("includes ammo types from magic ammunition stacks", () => {

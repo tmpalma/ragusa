@@ -221,7 +221,7 @@ interface RawMagicVariant {
 }
 
 function cleanVariantName(name: string): string {
-  return name.replace(/\s*\(\*\)\s*$/, "").trim();
+  return name.replace(/\(\*\)\s*$/, "").trim();
 }
 
 function asStringList(value: unknown): string[] {
@@ -237,9 +237,7 @@ function mapRequireTypes(value: unknown): string | string[] | undefined {
 }
 
 function mapRequireProperties(value: unknown): string | string[] | undefined {
-  const mapped = asStringList(value).map((entry) => typeAbbreviation(entry)).filter(Boolean);
-  if (mapped.length === 0) return undefined;
-  return mapped.length === 1 ? mapped[0] : mapped;
+  return mapRequireTypes(value);
 }
 
 function isAmmunitionOnlyRequires(requires: Record<string, unknown>[] | undefined): boolean {

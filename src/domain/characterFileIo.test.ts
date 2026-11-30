@@ -32,10 +32,10 @@ describe("characterFileIo", () => {
     await saveCharacterToDisk(INITIAL_CHARACTER);
 
     expect(saveBytes).toHaveBeenCalledOnce();
-    const call = saveBytes.mock.calls[0]![0];
+    const call = saveBytes.mock.calls[0][0];
     expect(call.mimeType).toBe("application/json");
     expect(call.filename).toMatch(/\.json$/);
-    const envelope = JSON.parse(call.bytes as string);
+    const envelope = JSON.parse(call.bytes as string) as { format: unknown; character: unknown };
     expect(envelope.format).toBe(CHARACTER_FILE_FORMAT);
     expect(envelope.character).toEqual(INITIAL_CHARACTER);
   });

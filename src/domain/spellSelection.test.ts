@@ -468,7 +468,7 @@ describe("spellSelection", () => {
     }
     const wizard = findByKey(CLASSES, "wizard");
     expect(wizard).toBeDefined();
-    expect(uniqueSpellLevels(spellbookListKeys(wizard!, 5))).toContain(3);
+    expect(uniqueSpellLevels(spellbookListKeys(wizard, 5))).toContain(3);
     expect(uniqueSpellLevels(preparedSpellPickOptions("paladin", 5))).toEqual([1, 2]);
     expect(uniqueSpellLevels(preparedSpellPickOptions("ranger", 5))).toEqual([1, 2]);
   });

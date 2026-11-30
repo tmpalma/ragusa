@@ -209,7 +209,7 @@ describe("tracked creatures integration", () => {
     let artificer = characterReducer(INITIAL_CHARACTER, { type: "SET_CLASS", key: "artificer" });
     artificer = levelUp(artificer, 2);
     artificer = characterReducer(artificer, { type: "SET_SUBCLASS", key: "battle-smith" });
-    const raw = JSON.parse(serializeCharacterFile(artificer));
+    const raw = JSON.parse(serializeCharacterFile(artificer)) as { character: unknown };
     const hydrated = hydrateCharacter(raw.character);
     expect(hydrated.trackedCreatures.length).toBeGreaterThan(0);
   });

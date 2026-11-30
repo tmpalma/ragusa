@@ -17,6 +17,7 @@ import {
   WEAPONS,
 } from "./index";
 import type { BookData, CatalogSource } from "./types";
+import { compareCodeUnits } from "../domain/compareStrings";
 
 const BOOK_KEYS = new Set(BOOKS.map((book) => book.key));
 
@@ -93,6 +94,6 @@ describe("catalog origin metadata", () => {
     expect(byKey.XDMG.ruleset).toBe("2024");
     expect(byKey.XMM.ruleset).toBe("2024");
     expect(byKey.FRHoF.ruleset).toBe("2024");
-    expect(Object.keys(byKey).sort()).toEqual(["FRHoF", "PHB", "XDMG", "XMM", "XPHB"]);
+    expect(Object.keys(byKey).sort(compareCodeUnits)).toEqual(["FRHoF", "PHB", "XDMG", "XMM", "XPHB"]);
   });
 });

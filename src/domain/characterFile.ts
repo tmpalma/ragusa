@@ -104,7 +104,7 @@ function readStringArray(value: unknown, fallback: string[]): string[] {
 
 function readNullableStringArray(value: unknown, fallback: (string | null)[]): (string | null)[] {
   if (!Array.isArray(value)) return fallback;
-  return value.map((entry) => (entry === null || typeof entry === "string" ? entry : null));
+  return (value as unknown[]).map((entry) => (typeof entry === "string" ? entry : null));
 }
 
 function readStringRecord(value: unknown, fallback: Record<string, string>): Record<string, string> {
@@ -168,13 +168,7 @@ function readAbilityScoreIncreases(
   value: unknown,
   fallback: Record<AbilityId, number>,
 ): Record<AbilityId, number> {
-  if (!isRecord(value)) return fallback;
-  const next = { ...fallback };
-  for (const id of ABILITY_IDS) {
-    const entry = value[id];
-    if (isNumber(entry)) next[id] = entry;
-  }
-  return next;
+  return readAbilityScores(value, fallback);
 }
 
 /** Feat choice increases use `{}` when unset; omit all-zero records after hydration. */
@@ -232,7 +226,7 @@ function readSummonPayment(value: unknown): CompanionSummonPayment | undefined {
   const slotLevel = value.slotLevel;
   if (!isString(spellKey) || !isNumber(slotLevel)) return undefined;
   const freeCastSourceId = value.freeCastSourceId === null || isString(value.freeCastSourceId)
-    ? (value.freeCastSourceId as string | null)
+    ? (value.freeCastSourceId)
     : null;
   const slotPool = value.slotPool === "pact" ? "pact" : "spell";
   const castAsRitual = value.castAsRitual === true ? true : undefined;
@@ -529,7 +523,7 @@ function readNullableStringArrayRecord(
   const next: Record<string, (string | null)[]> = {};
   for (const [key, entry] of Object.entries(value)) {
     if (Array.isArray(entry)) {
-      next[key] = entry.map((item) => (item === null || typeof item === "string" ? item : null));
+      next[key] = (entry as unknown[]).map((item) => (typeof item === "string" ? item : null));
     }
   }
   return next;

@@ -171,7 +171,7 @@ const PT_SPELL_TABLE_FIELDS = new Set(
 );
 
 function fieldBaseName(fieldName: string): string {
-  return fieldName.match(/^(text_\d+)/)?.[1] ?? fieldName;
+  return /^(text_\d+)/.exec(fieldName)?.[1] ?? fieldName;
 }
 
 describe("field maps", () => {

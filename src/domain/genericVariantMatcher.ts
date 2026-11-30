@@ -17,7 +17,7 @@ const PROPERTY_ABBREV: Record<string, string> = {
 };
 
 function slugifyCatalogName(name: string): string {
-  const plus = name.match(/^\+(\d+)\s+(.+)$/);
+  const plus = /^\+(\d+)\s+(\S.*)$/.exec(name);
   const base = plus ? `${plus[2]} plus ${plus[1]}` : name;
   return base
     .toLowerCase()

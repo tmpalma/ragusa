@@ -22,11 +22,7 @@ export function WildShapeBeastFormSection() {
 
   const activeForm = derived.wildShapeForm;
   const tracker = derived.activeClassFeatures.find((feature) => feature.key === WILD_SHAPE_FEATURE_KEY);
-  const maxUses = tracker?.limitedUses
-    ? tracker.limitedUses.kind === "fixed"
-      ? tracker.limitedUses.uses
-      : 2
-    : 2;
+  const maxUses = tracker?.limitedUses?.kind === "fixed" ? tracker.limitedUses.uses : 2;
   const remainingUses = character.classFeatureUses[WILD_SHAPE_FEATURE_KEY] ?? maxUses;
 
   const knownOptions = character.wildShapeKnownForms
@@ -95,7 +91,8 @@ function WildShapeFormDetails({
   const { formatLength } = useMeasurementSystem();
   const attributeSummary = WILD_SHAPE_PHYSICAL_ABILITIES.map((ability) => {
     const score = form.abilities[ability];
-    return `${t(`rules.ability.${ability}`)} ${score} (${formatModifier(abilityModifier(score))})`;
+    const abilityName = t(`rules.ability.${ability}`);
+  return `${abilityName} ${score} (${formatModifier(abilityModifier(score))})`;
   }).join(", ");
 
   return (

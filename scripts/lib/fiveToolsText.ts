@@ -1,7 +1,7 @@
 /** Convert 5etools `{@tag ...}` markup and nested `entries` into plaintext. */
 
 export function renderFiveToolsTags(text: string): string {
-  return text.replace(/\{@([a-zA-Z]+)(?:\s+([^}]+))?\}/g, (_full, tag: string, body?: string) => {
+  return text.replace(/\{@([a-zA-Z]+)(?:\s+([^}\s][^}]*))?\}/g, (_full, tag: string, body?: string) => {
     const raw = (body ?? "").trim();
     if (tag === "dc") return `DC ${raw}`;
     if (tag === "h") return "";
@@ -53,7 +53,7 @@ export function flattenFiveToolsEntries(entries: unknown): string {
 }
 
 export function slugifyItemName(name: string): string {
-  const plus = name.match(/^\+(\d+)\s+(.+)$/);
+  const plus = /^\+(\d+)\s+(\S.*)$/.exec(name);
   const base = plus ? `${plus[2]} plus ${plus[1]}` : name;
   return base
     .toLowerCase()

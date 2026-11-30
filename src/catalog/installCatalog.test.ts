@@ -3,7 +3,7 @@ import { CLASSES, SPECIES, SPELLS } from "../data/index";
 import { getMessages } from "../i18n/loadLocales";
 import { buildFixtureCatalogPayload } from "../testSupport/buildFixtureCatalogPayload";
 import { installCatalog } from "./installCatalog";
-import type { ClassData, SpeciesData, SpellData } from "../data/types";
+import type { ClassData, SpellData } from "../data/types";
 import type { CatalogPayload } from "./types";
 
 describe("installCatalog", () => {
@@ -35,7 +35,7 @@ describe("installCatalog", () => {
               effects: [],
             },
           ],
-        } as SpeciesData,
+        },
       ],
       backgrounds: [],
       deities: [],

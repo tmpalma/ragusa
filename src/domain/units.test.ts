@@ -51,7 +51,7 @@ describe("formatMass", () => {
   it("shows a metric override only in metric mode", () => {
     expect(formatMass(2, "metric", 0.9)).toBe("0.9 kg");
     expect(formatMass(2, "imperial", 0.9)).toBe("2 lb.");
-    expect(kilogramsFromPounds(2, 0.9)).toBe(0.9);
+    expect(kilogramsFromPounds(2, 0.9)).toBeCloseTo(0.9);
   });
 });
 

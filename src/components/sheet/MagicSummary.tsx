@@ -34,7 +34,10 @@ export function MagicSummary({
   const pactMagic = derived.pactMagic;
   const isWarlock = hasWarlockLevels(derived);
 
-  const slotsByLevel = derived.spellcasting?.slotsByLevel ?? {};
+  const slotsByLevel = useMemo(
+    () => derived.spellcasting?.slotsByLevel ?? {},
+    [derived.spellcasting?.slotsByLevel],
+  );
   const slotLevels = useMemo(
     () =>
       Object.keys(slotsByLevel)

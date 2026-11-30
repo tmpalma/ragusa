@@ -117,7 +117,7 @@ function classFeatureUseTrackerLabel(
 }
 
 function embeddedUsesLabel(
-  restRecovery: ClassFeatureUseTracker["restRecovery"] | FeatUseTracker["restRecovery"] | SpeciesFeatureUseTracker["restRecovery"] | undefined,
+  restRecovery: ClassFeatureUseTracker["restRecovery"] | FeatUseTracker["restRecovery"]   | undefined,
   t: ReturnType<typeof useLocale>["t"],
 ): string {
   return t(usesPerRestLabelKey(restRecovery));
@@ -493,6 +493,7 @@ function CombatSessionPane({ variant }: { variant: CombatSessionVariant }) {
         speciesKey: character.speciesKey,
         weapons: character.weapons,
         abilityModifiers: derived.abilityModifiers,
+        proficiencyBonus: derived.proficiencyBonus,
         feats: derived.feats,
         rangedAttackBonus: derived.featContributions.rangedAttackBonus,
         lightExtraAttackAddsAbilityMod: derived.featContributions.lightExtraAttackAddsAbilityMod,
@@ -532,12 +533,14 @@ function CombatSessionPane({ variant }: { variant: CombatSessionVariant }) {
       character.classFeatureChoices,
       derived.classData,
       derived.abilityModifiers,
+      derived.proficiencyBonus,
       derived.feats,
       derived.featContributions.rangedAttackBonus,
       derived.featContributions.lightExtraAttackAddsAbilityMod,
       derived.featContributions.unarmedDamageDie,
       derived.magicItemContributions.weaponDamageBonuses,
       derived.featContributions.weaponDamageBonusRules,
+      derived.featContributions.weaponProficiencyGrants,
       derived.classFeatureContributions.martialArtsDie,
       classFeatureActions,
       speciesFeatureInput,
@@ -861,7 +864,7 @@ function CombatSessionPane({ variant }: { variant: CombatSessionVariant }) {
         <DeathSavesBlock
           successes={character.deathSaveSuccesses}
           failures={character.deathSaveFailures}
-          onSuccessesChange={(value) => setDeathSaves(value, undefined)}
+          onSuccessesChange={(value) => setDeathSaves(value)}
           onFailuresChange={(value) => setDeathSaves(undefined, value)}
           onReset={() => setDeathSaves(0, 0)}
         />
@@ -1180,13 +1183,17 @@ function CombatSessionPane({ variant }: { variant: CombatSessionVariant }) {
                         maxCount={card.optionPicks.count}
                         abilityModifiers={derived.abilityModifiers}
                       />
-                    ) : card.featureKey === "experimental-elixir" && card.optionPicks ? (
+                    ) : null}
+                    {card.featureKey === "experimental-elixir" && card.optionPicks ? (
                       <ElixirsPickList
                         options={card.optionPicks.options}
                         picks={card.optionPicks.picks}
                         maxCount={card.optionPicks.count}
                       />
-                    ) : card.optionPicks ? (
+                    ) : null}
+                    {card.optionPicks &&
+                    card.featureKey !== "combat-superiority" &&
+                    card.featureKey !== "experimental-elixir" ? (
                       card.optionPicks.picks.map((pick, index) => {
                         const taken = card.optionPicks!.picks.filter(
                           (entry, entryIndex) => entryIndex !== index && entry != null,
@@ -1236,7 +1243,8 @@ function CombatSessionPane({ variant }: { variant: CombatSessionVariant }) {
                         options={card.choice.options}
                         selectedOptionKey={card.choice.selectedOptionKey}
                       />
-                    ) : card.choice ? (
+                    ) : null}
+                    {card.choice && card.featureKey !== "armor-model" ? (
                       <Combobox
                         id={`class-feature-choice-${card.featureKey}-${card.choice.choiceKey}`}
                         label={
@@ -1295,31 +1303,30 @@ function CombatSessionPane({ variant }: { variant: CombatSessionVariant }) {
                         )}
                       </CatalogProse>
                     ) : null}
-                    {card.referenceOptions ? (
-                      card.featureKey === "wild-magic-surge" ? (
-                        <CollapsiblePane title={t("combat.wildMagicSurgeTable")} variant="nested">
-                          <table className={styles.referenceTable}>
-                            <thead>
-                              <tr>
-                                <th>{t("combat.wildMagicSurgeRoll")}</th>
-                                <th>{t("combat.wildMagicSurgeEffect")}</th>
+                    {card.referenceOptions && card.featureKey === "wild-magic-surge" ? (
+                      <CollapsiblePane title={t("combat.wildMagicSurgeTable")} variant="nested">
+                        <table className={styles.referenceTable}>
+                          <thead>
+                            <tr>
+                              <th>{t("combat.wildMagicSurgeRoll")}</th>
+                              <th>{t("combat.wildMagicSurgeEffect")}</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {card.referenceOptions.map((option) => (
+                              <tr key={option.key}>
+                                <td>{option.name}</td>
+                                <td>
+                                  <CatalogProse variant="inline">{formatProse(option.desc)}</CatalogProse>
+                                </td>
                               </tr>
-                            </thead>
-                            <tbody>
-                              {card.referenceOptions.map((option) => (
-                                <tr key={option.key}>
-                                  <td>{option.name}</td>
-                                  <td>
-                                    <CatalogProse variant="inline">{formatProse(option.desc)}</CatalogProse>
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </CollapsiblePane>
-                      ) : (
-                        <CombatReferenceOptions options={card.referenceOptions} />
-                      )
+                            ))}
+                          </tbody>
+                        </table>
+                      </CollapsiblePane>
+                    ) : null}
+                    {card.referenceOptions && card.featureKey !== "wild-magic-surge" ? (
+                      <CombatReferenceOptions options={card.referenceOptions} />
                     ) : null}
                   </article>
                 ))}
@@ -1577,7 +1584,8 @@ function ActionColumn({
     <CollapsiblePane title={title}>
       {resolvedCards.length === 0 ? (
         <p className={styles.empty}>{empty ?? t("combat.emptyColumn")}</p>
-      ) : subsections ? (
+      ) : null}
+      {resolvedCards.length > 0 && subsections ? (
         <div className={styles.actionSubsections}>
           {subsections.map((subsection) => (
             <CollapsiblePane
@@ -1596,9 +1604,8 @@ function ActionColumn({
             </CollapsiblePane>
           ))}
         </div>
-      ) : (
-        <ActionCardList cards={resolvedCards} {...cardListProps} />
-      )}
+      ) : null}
+      {resolvedCards.length > 0 && !subsections ? <ActionCardList cards={resolvedCards} {...cardListProps} /> : null}
     </CollapsiblePane>
   );
 }
@@ -2074,7 +2081,7 @@ function resolveWeaponResource(
     magicStacks.length > 0
       ? {
           label: t("combat.weaponRemaining.ammoSource"),
-          value: usingMagic ? preferredMagicId! : "mundane",
+          value: usingMagic ? preferredMagicId : "mundane",
           options: [
             {
               value: "mundane",

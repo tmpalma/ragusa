@@ -197,7 +197,7 @@ describe("castSpell confirm actions", () => {
     });
     const sources = buildSpellFreeCastSources(input);
     expect(sources).toHaveLength(1);
-    const freeCastId = sources[0]!.id;
+    const freeCastId = sources[0].id;
 
     const actions = buildCastConfirmActions({
       freeCastSourceId: freeCastId,
@@ -311,7 +311,7 @@ describe("pact slot spend", () => {
   it("decreases pact slots when pool is pact", () => {
     const warlock = findByKey(CLASSES, "warlock");
     expect(warlock).toBeTruthy();
-    let character = characterReducer(INITIAL_CHARACTER, { type: "SET_CLASS", key: "warlock" });
+    const character = characterReducer(INITIAL_CHARACTER, { type: "SET_CLASS", key: "warlock" });
 
     const input = baseInput({
       spellKey: "hex",

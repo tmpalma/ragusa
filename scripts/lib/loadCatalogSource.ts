@@ -39,12 +39,14 @@ function withSpeciesFeatures(
     Partial<Pick<SpeciesData, "features" | "choice" | "hasSizeChoice" | "size">>,
 ): SpeciesData {
   const catalog = SPECIES_FEATURE_CATALOG[species.key];
+  const choice = catalog?.choice || species.choice;
+  const size = catalog?.size || species.size;
   return {
     ...species,
     features: catalog?.features ?? species.features ?? [],
-    ...(catalog?.choice ? { choice: catalog.choice } : species.choice ? { choice: species.choice } : {}),
+    ...(choice ? { choice } : {}),
     ...(catalog?.hasSizeChoice || species.hasSizeChoice ? { hasSizeChoice: true } : {}),
-    ...(catalog?.size ? { size: catalog.size } : species.size ? { size: species.size } : {}),
+    ...(size ? { size } : {}),
   };
 }
 

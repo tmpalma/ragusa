@@ -109,9 +109,7 @@ export function LoadCharacterDialog({
   }
 
   function handleDragOver(event: DragEvent<HTMLButtonElement>) {
-    event.preventDefault();
-    event.stopPropagation();
-    setDragActive(true);
+    handleDragEnter(event);
   }
 
   function handleDragLeave(event: DragEvent<HTMLButtonElement>) {
@@ -141,11 +139,11 @@ export function LoadCharacterDialog({
         <button
           type="button"
           className={dragActive ? `${styles.dropZone} ${styles.dropZoneActive}` : styles.dropZone}
-          onClick={handleChooseFileClick}
+          onClick={() => void handleChooseFileClick()}
           onDragEnter={handleDragEnter}
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
-          onDrop={handleDrop}
+          onDrop={(event) => void handleDrop(event)}
         >
           <p className={styles.dropHint}>{t("app.loadCharacterDropHint")}</p>
           <p className={styles.dropSubhint}>{t("app.loadCharacterDropSubhint")}</p>
@@ -157,14 +155,14 @@ export function LoadCharacterDialog({
           accept="application/json,.json"
           multiple={multiple}
           hidden
-          onChange={handleFileInputChange}
+          onChange={(event) => void handleFileInputChange(event)}
         />
 
         <div className={styles.actions}>
           <button type="button" className={styles.buttonSecondary} onClick={handleDialogClose}>
             {t("app.loadCharacterCancel")}
           </button>
-          <button type="button" className={styles.button} onClick={handleChooseFileClick}>
+          <button type="button" className={styles.button} onClick={() => void handleChooseFileClick()}>
             {t("app.loadCharacterChooseFile")}
           </button>
         </div>

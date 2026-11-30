@@ -5,18 +5,18 @@ import { computeInitiative } from "./initiative";
 
 describe("computeInitiative", () => {
   it("equals the Dexterity modifier", () => {
-    expect(computeInitiative(3, false)).toBe(3);
-    expect(computeInitiative(-1, false)).toBe(-1);
-    expect(computeInitiative(0, false)).toBe(0);
+    expect(computeInitiative(3, false, 2)).toBe(3);
+    expect(computeInitiative(-1, false, 2)).toBe(-1);
+    expect(computeInitiative(0, false, 2)).toBe(0);
   });
 
   it("adds proficiency bonus when the Alert feat is present", () => {
-    expect(computeInitiative(2, true)).toBe(4);
+    expect(computeInitiative(2, true, 2)).toBe(4);
     expect(computeInitiative(2, true, 3)).toBe(5);
   });
 
   it("ignores unrelated feats", () => {
-    expect(computeInitiative(2, false)).toBe(2);
+    expect(computeInitiative(2, false, 2)).toBe(2);
   });
 
   it("adds Alert from the Criminal origin feat on a derived character", () => {

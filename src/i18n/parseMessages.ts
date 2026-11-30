@@ -31,8 +31,9 @@ export function parseMarkdownMessages(source: string): Record<string, string> {
 
 export function interpolate(template: string, params?: Record<string, string | number>): string {
   if (!params) return template;
+  const lookup: Partial<Record<string, string | number>> = params;
   return template.replace(/\{(\w+)\}/g, (_, key: string) => {
-    const value = params[key];
+    const value = lookup[key];
     return value === undefined ? `{${key}}` : String(value);
   });
 }

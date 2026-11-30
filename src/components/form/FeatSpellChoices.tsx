@@ -80,7 +80,7 @@ function featSpellcastingAbilityUi(
     );
   }
 
-  const resolvedAbility = resolveFeatSpellcastingAbility(grantEffects[0]!, choices, {
+  const resolvedAbility = resolveFeatSpellcastingAbility(grantEffects[0], choices, {
     magicInitiateChoices,
   });
   if (!resolvedAbility) return null;

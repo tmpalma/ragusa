@@ -46,6 +46,8 @@ export default defineConfig([
       // Already covered by @typescript-eslint/no-unused-vars and noUnusedLocals.
       'sonarjs/no-unused-vars': 'off',
       'sonarjs/unused-import': 'off',
+      // Style-only: React never mutates props.
+      'sonarjs/prefer-read-only-props': 'off',
     },
   },
   // Type-aware rules for app code (covered by tsconfig.app.json).
@@ -59,5 +61,19 @@ export default defineConfig([
       },
     },
     rules: asWarnings(tseslint.configs.recommendedTypeCheckedOnly),
+  },
+  {
+    // Vitest asymmetric matchers (expect.objectContaining, …) are typed `any` by design.
+    files: ['src/**/*.test.{ts,tsx}'],
+    rules: {
+      '@typescript-eslint/no-unsafe-assignment': 'off',
+    },
+  },
+  {
+    // In-memory fakes and test doubles keep `async` so they reject (not throw) like the real async APIs.
+    files: ['src/**/*.test.{ts,tsx}', 'src/platform/memoryLibraryClient.ts'],
+    rules: {
+      '@typescript-eslint/require-await': 'off',
+    },
   },
 ])

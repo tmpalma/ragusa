@@ -30,6 +30,7 @@ import type { ResolvedClassLevel } from "./classLevels";
 import { effectiveLevelPath, resolvedClassLevels } from "./classLevels";
 import type { Character, CharacterAction } from "../state/characterState";
 import type { PerClassSpellcasting } from "./spellcasting";
+import { compareCodeUnits } from "./compareStrings";
 
 export function spellKeyFromName(name: string, spells: SpellData[] = SPELLS): string | null {
   const normalized = name.trim().toLowerCase();
@@ -952,7 +953,7 @@ export function buildFeatGrantedSpells(input: {
     const magicInitiateKey = magicInitiateFeatKeyFromActive(input.activeFeatKeys);
     const magicInitiateChoices = magicInitiateKey ? input.featChoicesFor(magicInitiateKey) : undefined;
     const spellcastingAbility =
-      resolveFeatSpellcastingAbility(grantEffects[0]!, choices, { magicInitiateChoices }) ?? undefined;
+      resolveFeatSpellcastingAbility(grantEffects[0], choices, { magicInitiateChoices }) ?? undefined;
 
     const pushSpell = (spellKey: string, minSlotLevel?: number) => {
       if (seen.has(spellKey)) return;
@@ -1016,13 +1017,13 @@ export function allClassCantripKeys(): string[] {
   for (const list of Object.values(CLASS_SPELL_LISTS)) {
     for (const key of list.cantrips) keys.add(key);
   }
-  return [...keys].sort();
+  return [...keys].sort(compareCodeUnits);
 }
 
 export function allRitualLevel1SpellKeys(): string[] {
   return SPELLS.filter((spell) => spell.level === 1 && spell.ritual)
     .map((spell) => spell.key)
-    .sort();
+    .sort(compareCodeUnits);
 }
 
 export function initialPactOfTheTomeSpellPicks(): ClassFeatureSpellPickSet {

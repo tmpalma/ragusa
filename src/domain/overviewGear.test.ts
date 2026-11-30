@@ -94,8 +94,6 @@ describe("overviewGearLines", () => {
         magicAmmunition: [
           { id: "m1", ammoType: "arrows", variantKey: "ammunition-plus-1", remaining: 10 },
         ],
-      } as typeof INITIAL_CHARACTER & {
-        magicAmmunition: { id: string; ammoType: "arrows"; variantKey: string; remaining: number }[];
       },
       {
         ...names,

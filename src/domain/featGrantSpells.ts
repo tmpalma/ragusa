@@ -2,8 +2,8 @@ import { SPELLS } from "../data";
 import type { AbilityId } from "../data/types";
 import { ABILITIES } from "../data/skills";
 import type { FeatChoices } from "./featEffects";
-import { PROFICIENCY_BONUS } from "./proficiency";
 import { classSpellListFor, allRitualLevel1SpellKeys } from "./spellSelection";
+import { compareCodeUnits } from "./compareStrings";
 
 export type GrantSpellsEffect = {
   type: "grant_spells";
@@ -126,7 +126,7 @@ function spellsAtLevel(level: number, schools?: string[], ritualOnly?: boolean):
     return true;
   })
     .map((spell) => spell.key)
-    .sort();
+    .sort(compareCodeUnits);
 }
 
 export function featSpellPickOptionsForEffect(
@@ -162,7 +162,7 @@ export function featGrantedSpellKeysForFreeCast(
   effect: GrantSpellsEffect,
   choices: FeatChoices,
   spellPickOffset = 0,
-  proficiencyBonus: number = PROFICIENCY_BONUS,
+  proficiencyBonus: number,
 ): string[] {
   const mode = resolveGrantSpellsFreeCast(effect);
   if (mode === "none") return [];

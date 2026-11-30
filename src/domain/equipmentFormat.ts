@@ -3,7 +3,7 @@ import { copperToCoinBreakdown } from "../domain/carryingCapacity";
 
 export function formatWeightLb(weightLb: number): string {
   if (Number.isInteger(weightLb)) return String(weightLb);
-  return weightLb.toFixed(2).replace(/\.?0+$/, "");
+  return String(Number(weightLb.toFixed(2)));
 }
 
 export function formatItemCost(

@@ -171,9 +171,10 @@ export function computeDerivedStats(
   const featContributions = collectFeatContributions(
     activeFeatKeys,
     (_featKey, slotIndex) =>
-      featChoicesForSlot(character, featSlots[slotIndex!]!.source),
+      featChoicesForSlot(character, featSlots[slotIndex!].source),
     scoresBeforeFeats,
     wornArmor,
+    proficiencyBonus,
   );
 
   const classFeatureContributions = collectMulticlassClassFeatureContributions({

@@ -12,7 +12,7 @@ export function isEnspelledVariantKey(variantKey: string | null | undefined): bo
 
 export function enspelledSpellLevel(variantKey: string): number {
   if (variantKey.endsWith("-cantrip")) return 0;
-  const match = variantKey.match(/-level-(\d+)$/);
+  const match = /-level-(\d+)$/.exec(variantKey);
   return match ? Number(match[1]) : 0;
 }
 

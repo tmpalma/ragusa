@@ -116,11 +116,9 @@ export function CampaignPage() {
   const activeViewId = viewId ?? "party";
   const isCombatView = activeViewId === "combat";
   const isItemsView = activeViewId === "items";
-  const regionLabel = isItemsView
-    ? t("app.tab.items")
-    : isCombatView
-      ? t("app.tab.combat")
-      : t("app.tab.party");
+  let regionLabel = t("app.tab.party");
+  if (isItemsView) regionLabel = t("app.tab.items");
+  else if (isCombatView) regionLabel = t("app.tab.combat");
 
   return (
     <div className={characterPageStyles.page}>

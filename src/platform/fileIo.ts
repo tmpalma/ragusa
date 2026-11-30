@@ -5,8 +5,10 @@ import { FilePicker } from "@capawesome/capacitor-file-picker";
 
 export const isNative = Capacitor.isNativePlatform();
 
+export type FileBytes = string | Uint8Array | ArrayBuffer;
+
 export interface SaveBytesParams {
-  bytes: string | Uint8Array | ArrayBuffer;
+  bytes: FileBytes;
   filename: string;
   mimeType: string;
 }
@@ -74,7 +76,7 @@ function buildNativePickerTypes(accept?: Record<string, string[]>): string[] | u
   return types;
 }
 
-function downloadBlob(bytes: string | Uint8Array | ArrayBuffer, filename: string, mimeType: string): void {
+function downloadBlob(bytes: FileBytes, filename: string, mimeType: string): void {
   const blob =
     typeof bytes === "string"
       ? new Blob([bytes], { type: mimeType })
@@ -156,7 +158,7 @@ function pickFilesViaInput(accept?: Record<string, string[]>, multiple = false):
 }
 
 async function writeCacheFile(
-  bytes: string | Uint8Array | ArrayBuffer,
+  bytes: FileBytes,
   filename: string,
 ): Promise<string> {
   const path = sanitizeFilename(filename);
@@ -255,12 +257,8 @@ export async function saveBytes(params: SaveBytesParams): Promise<void> {
   await saveBytesWeb(params);
 }
 
-export async function shareFile(params: ShareFileParams): Promise<void> {
-  if (isNative) {
-    await shareViaNative(params);
-    return;
-  }
-  await saveBytesWeb(params);
+export function shareFile(params: ShareFileParams): Promise<void> {
+  return saveBytes(params);
 }
 
 export async function pickFile(params: PickFileParams): Promise<PickedFile[]> {

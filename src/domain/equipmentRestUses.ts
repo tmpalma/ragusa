@@ -53,7 +53,7 @@ function splitSentences(text: string): string[] {
 }
 
 function parseHeading(block: string): string | undefined {
-  const match = block.match(/^\*\*([^*]+)\*\*\.?\s*/);
+  const match = /^\*\*([^*]+)\*\*\.?\s*/.exec(block);
   if (!match) return undefined;
   return match[1].trim().replace(/\.$/, "");
 }
@@ -66,7 +66,7 @@ function recoveryFromText(text: string): EquipmentRestRecovery | null {
 }
 
 function sentenceSkipped(sentence: string, blockText?: string): boolean {
-  if (/\d+\s+days|seven days|next sunset|for 1 hour|10 minutes|cracks and becomes useless/i.test(sentence)) {
+  if (/(?<!\d)\d+\s+days|seven days|next sunset|for 1 hour|10 minutes|cracks and becomes useless/i.test(sentence)) {
     return true;
   }
   if (
@@ -91,7 +91,7 @@ function poolIdForSentence(sentence: string, heading: string | undefined, index:
   if (heading) {
     return { id: slugify(heading), heading };
   }
-  const spellMatch = sentence.match(/\bcast (?:the spell )?([A-Z][A-Za-z' ]+)/);
+  const spellMatch = /\bcast (?:the spell )?([A-Z][A-Za-z' ]+)/.exec(sentence);
   if (spellMatch) {
     const name = spellMatch[1].trim().replace(/\.$/, "");
     if (name.length > 2 && !/^this spell$/i.test(name)) {
@@ -102,18 +102,19 @@ function poolIdForSentence(sentence: string, heading: string | undefined, index:
 }
 
 function maxUsesFromSentence(sentence: string, blockText: string): number | null {
-  const fuzzy = sentence.match(/\bonce\s+(one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+fuzzy objects have been pulled/i);
+  const fuzzy = /\bonce\s+(one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+fuzzy objects have been pulled/i.exec(sentence);
   if (fuzzy) return parseCountToken(fuzzy[1]);
 
-  const timesUse = sentence.match(
-    /\b(?:can be used|can do so|property can be used|can create \w+)\s+(one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+times\b/i,
-  );
+  const timesUse =
+    /\b(?:can be used|can do so|property can be used|can create \w+)\s+(one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+times\b/i.exec(
+      sentence,
+    );
   if (timesUse) {
     const count = parseCountToken(timesUse[1]);
     if (count != null && recoveryFromText(blockText)) return count;
   }
 
-  const stew = sentence.match(/\bcan create stew\s+(one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+times\b/i);
+  const stew = /\bcan create stew\s+(one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+times\b/i.exec(sentence);
   if (stew) {
     const count = parseCountToken(stew[1]);
     if (count != null && recoveryFromText(blockText)) return count;

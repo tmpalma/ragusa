@@ -181,7 +181,7 @@ export function resolveSpellcastingSlots(
   const keys = spellcastingClassKeys(classLevels, ctx);
   if (keys.length === 0) return {};
   if (keys.length === 1) {
-    const classKey = keys[0]!;
+    const classKey = keys[0];
     const entry = classLevels.find((row) => row.classKey === classKey);
     if (!entry) return {};
     return singleClassSpellSlots(classKey, entry.classLevel, ctx);

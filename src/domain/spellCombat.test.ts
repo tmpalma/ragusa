@@ -179,6 +179,7 @@ describe("buildCombatSpellCards", () => {
     const cards = buildCombatSpellCards(
       [{ spellKey: "acid-splash", locked: false, source: "pick" }],
       {
+        proficiencyBonus: 2,
         classSaveDc: 13,
         abilityModifiers: { str: 0, dex: 0, con: 0, int: 3, wis: 0, cha: 0 },
         characterLevel: 5,
@@ -202,7 +203,7 @@ describe("buildCombatSpellCards", () => {
   it("omits damage for non-cantrip spells", () => {
     const cards = buildCombatSpellCards(
       [{ spellKey: "magic-missile", locked: false, source: "pick" }],
-      { characterLevel: 5, abilityModifiers: { str: 0, dex: 0, con: 0, int: 3, wis: 0, cha: 0 } },
+      { proficiencyBonus: 2, characterLevel: 5, abilityModifiers: { str: 0, dex: 0, con: 0, int: 3, wis: 0, cha: 0 } },
     );
 
     expect(cards.action[0]?.spellMeta?.spellDamage).toBeUndefined();
@@ -212,6 +213,7 @@ describe("buildCombatSpellCards", () => {
     const cards = buildCombatSpellCards(
       [{ spellKey: "sorcerous-burst", locked: false, source: "pick" }],
       {
+        proficiencyBonus: 2,
         classAttackBonus: 5,
         abilityModifiers: { str: 0, dex: 0, con: 0, int: 3, wis: 0, cha: 0 },
         characterLevel: 1,
@@ -224,7 +226,7 @@ describe("buildCombatSpellCards", () => {
   it("includes save DC from class spellcasting when available", () => {
     const cards = buildCombatSpellCards(
       [{ spellKey: "vicious-mockery", locked: false, source: "pick" }],
-      { classSaveDc: 13, abilityModifiers: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 3 } },
+      { proficiencyBonus: 2, classSaveDc: 13, abilityModifiers: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 3 } },
     );
 
     expect(cards.action[0]?.spellMeta).toMatchObject({
@@ -236,7 +238,7 @@ describe("buildCombatSpellCards", () => {
   it("includes spell attack bonus when the spell requires an attack roll", () => {
     const cards = buildCombatSpellCards(
       [{ spellKey: "starry-wisp", locked: false, source: "pick" }],
-      { classAttackBonus: 5, abilityModifiers: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 3 }, characterLevel: 1 },
+      { proficiencyBonus: 2, classAttackBonus: 5, abilityModifiers: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 3 }, characterLevel: 1 },
     );
 
     expect(cards.action[0]?.spellMeta).toMatchObject({
@@ -250,6 +252,7 @@ describe("buildCombatSpellCards", () => {
     const cards = buildCombatSpellCards(
       [{ spellKey: "fire-bolt", locked: false, source: "pick" }],
       {
+        proficiencyBonus: 2,
         classAttackBonus: 5,
         abilityModifiers: { str: 0, dex: 0, con: 0, int: 3, wis: 0, cha: 0 },
         characterLevel: 1,
@@ -264,6 +267,7 @@ describe("buildCombatSpellCards", () => {
     const cards = buildCombatSpellCards(
       [{ spellKey: "acid-splash", locked: false, source: "pick" }],
       {
+        proficiencyBonus: 2,
         classSaveDc: 13,
         abilityModifiers: { str: 0, dex: 0, con: 0, int: 3, wis: 0, cha: 0 },
         characterLevel: 1,
@@ -278,6 +282,7 @@ describe("buildCombatSpellCards", () => {
     const cards = buildCombatSpellCards(
       [{ spellKey: "ice-knife", locked: false, source: "pick" }],
       {
+        proficiencyBonus: 2,
         classAttackBonus: 5,
         classSaveDc: 13,
         abilityModifiers: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 3 },
@@ -295,7 +300,7 @@ describe("buildCombatSpellCards", () => {
     expect(
       resolveSpellSaveDc(
         { spellKey: "fire-bolt", locked: true, source: "feat", spellcastingAbility: "int" },
-        { abilityModifiers: { str: 0, dex: 0, con: 0, int: 3, wis: 0, cha: 0 } },
+        { proficiencyBonus: 2, abilityModifiers: { str: 0, dex: 0, con: 0, int: 3, wis: 0, cha: 0 } },
       ),
     ).toBe(13);
   });
@@ -304,7 +309,7 @@ describe("buildCombatSpellCards", () => {
     expect(
       resolveSpellAttackBonus(
         { spellKey: "fire-bolt", locked: true, source: "feat", spellcastingAbility: "int" },
-        { abilityModifiers: { str: 0, dex: 0, con: 0, int: 3, wis: 0, cha: 0 } },
+        { proficiencyBonus: 2, abilityModifiers: { str: 0, dex: 0, con: 0, int: 3, wis: 0, cha: 0 } },
       ),
     ).toBe(5);
   });
@@ -415,6 +420,7 @@ describe("buildCombatActions spell cards", () => {
     };
 
     const lists = buildCombatActions({
+      proficiencyBonus: 2,
       speciesKey: null,
       weapons: [{ id: "w1", key: "dagger" }],
       abilityModifiers: { str: 2, dex: 2, con: 0, int: 0, wis: 0, cha: 0 },

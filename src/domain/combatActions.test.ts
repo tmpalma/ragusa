@@ -39,6 +39,7 @@ describe("classifyActionEconomy", () => {
 describe("buildCombatActions", () => {
   it("includes standard 2024 actions, Unarmed Strike, and Opportunity Attack", () => {
     const lists = buildCombatActions({
+      proficiencyBonus: 2,
       speciesKey: null,
       weapons: [],
       abilityModifiers: MODIFIERS,
@@ -65,6 +66,7 @@ describe("buildCombatActions", () => {
 
   it("orders owned weapons before Unarmed Strike and other actions", () => {
     const lists = buildCombatActions({
+      proficiencyBonus: 2,
       speciesKey: null,
       weapons: [{ id: "w1", key: "dagger" }],
       abilityModifiers: MODIFIERS,
@@ -77,6 +79,7 @@ describe("buildCombatActions", () => {
 
   it("adds a weapon Attack card and a Light bonus action when a Light weapon is owned", () => {
     const lists = buildCombatActions({
+      proficiencyBonus: 2,
       speciesKey: null,
       weapons: [{ id: "w1", key: "dagger" }],
       abilityModifiers: MODIFIERS,
@@ -97,6 +100,7 @@ describe("buildCombatActions", () => {
 
   it("omits off-hand damage on Light weapons with Two-Weapon Fighting", () => {
     const lists = buildCombatActions({
+      proficiencyBonus: 2,
       speciesKey: null,
       weapons: [{ id: "w1", key: "dagger" }],
       abilityModifiers: MODIFIERS,
@@ -117,6 +121,7 @@ describe("buildCombatActions", () => {
 
   it("does not add the Light bonus action for a non-Light weapon", () => {
     const lists = buildCombatActions({
+      proficiencyBonus: 2,
       speciesKey: null,
       weapons: [{ id: "w1", key: "battleaxe" }],
       abilityModifiers: MODIFIERS,
@@ -152,6 +157,7 @@ describe("buildCombatActions", () => {
     });
 
     const lists = buildCombatActions({
+      proficiencyBonus: 2,
       speciesKey: "dragonborn",
       weapons: [],
       abilityModifiers: MODIFIERS,
@@ -181,6 +187,7 @@ describe("buildCombatActions", () => {
 
   it("adds Archery bonus only to ranged weapon attack cards", () => {
     const lists = buildCombatActions({
+      proficiencyBonus: 2,
       speciesKey: null,
       weapons: [
         { id: "bow", key: "longbow" },
@@ -201,6 +208,7 @@ describe("buildCombatActions", () => {
   it("labels Strength on melee weapons that lack Finesse", () => {
     const modifiers: Record<AbilityId, number> = { str: 1, dex: 3, con: 0, int: 0, wis: 0, cha: 0 };
     const lists = buildCombatActions({
+      proficiencyBonus: 2,
       speciesKey: null,
       weapons: [
         { id: "axe", key: "handaxe" },
@@ -223,6 +231,7 @@ describe("buildCombatActions", () => {
 
   it("omits proficiency for martial weapons when grants exclude martial", () => {
     const lists = buildCombatActions({
+      proficiencyBonus: 2,
       speciesKey: null,
       weapons: [{ id: "axe", key: "battleaxe" }],
       abilityModifiers: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 },
@@ -234,6 +243,7 @@ describe("buildCombatActions", () => {
 
   it("adds proficiency for martial weapons when Protector grants martial", () => {
     const lists = buildCombatActions({
+      proficiencyBonus: 2,
       speciesKey: null,
       weapons: [{ id: "axe", key: "battleaxe" }],
       abilityModifiers: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 },
@@ -247,10 +257,11 @@ describe("buildCombatActions", () => {
     const polearmMaster = featStub("polearm-master", "Polearm Master");
     expect(polearmMaster).toBeTruthy();
     const lists = buildCombatActions({
+      proficiencyBonus: 2,
       speciesKey: null,
       weapons: [],
       abilityModifiers: MODIFIERS,
-      feats: [polearmMaster!],
+      feats: [polearmMaster],
     });
 
     expect(lists.bonusActions.map((card) => card.id)).toContain("feat-polearm-master-pole-strike");
@@ -267,10 +278,11 @@ describe("buildCombatActions", () => {
     const sentinel = featStub("sentinel", "Sentinel");
     expect(sentinel).toBeTruthy();
     const lists = buildCombatActions({
+      proficiencyBonus: 2,
       speciesKey: null,
       weapons: [],
       abilityModifiers: MODIFIERS,
-      feats: [sentinel!],
+      feats: [sentinel],
     });
     expect(lists.reactions.filter((card) => card.entityKey === "sentinel")).toHaveLength(1);
     const card = lists.reactions.find((card) => card.id === "feat-sentinel-reaction");
@@ -280,6 +292,7 @@ describe("buildCombatActions", () => {
   it("uses Intelligence for Battle Smith magic weapon attacks", () => {
     const battleSmithMods = { str: 0, dex: 2, con: 0, int: 4, wis: 0, cha: 0 };
     const lists = buildCombatActions({
+      proficiencyBonus: 2,
       speciesKey: null,
       weapons: [{ id: "w1", key: "heavy-crossbow", variantKey: "weapon-plus-1", attuned: true }],
       abilityModifiers: battleSmithMods,

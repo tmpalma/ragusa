@@ -287,12 +287,7 @@ export function availableSubclassSkillOptions(
   slotIndex: number,
   options: readonly SkillId[],
 ): SkillId[] {
-  const currentPick = picks[slotIndex];
-  const taken = new Set<SkillId>(takenSkills.filter((id) => id !== currentPick));
-  picks.forEach((pick, index) => {
-    if (pick && index !== slotIndex) taken.add(pick);
-  });
-  return options.filter((id) => !taken.has(id));
+  return availableClassSkillOptions(options, picks, takenSkills, slotIndex);
 }
 
 export type SkillPickSources = {

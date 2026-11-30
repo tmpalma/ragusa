@@ -60,7 +60,7 @@ export function FeatCappedPickList({
       }
     }
     return list;
-  }, [pickerFeats, categoryFilter, categoryFilterVisible, value]);
+  }, [pickerFeats, categoryFilter, categoryFilterVisible, value, feats]);
 
   const remainingOptions = filteredFeats
     .filter((feat) => feat.key !== value)
@@ -107,7 +107,7 @@ export function FeatCappedPickList({
       }}
       renderSelected={(key) => {
         const feat = findByKey(feats, key) ?? findByKey(FEATS, key);
-        if (!feat) return key;
+        if (!feat) return <>{key}</>;
 
         const name = labelForFeat?.(feat) ?? tEntity("catalog.feats", feat.key, "name", feat.name);
         const mechanics = featMechanicsSummary(feat.key, t);

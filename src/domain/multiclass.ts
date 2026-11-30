@@ -63,7 +63,7 @@ export function satisfiesPrimaryAbility(
     Object.entries(option).every(([ability, minimum]) => {
       const score = scores[ability as AbilityId];
       const required = minimum ?? defaultMinimum;
-      return score !== undefined && score >= required;
+      return score >= required;
     }),
   );
 }

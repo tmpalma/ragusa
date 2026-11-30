@@ -916,17 +916,15 @@ function otherProficientSkillIds(
   const backgroundSkills = exclude.backgroundSkillPicks
     ? backgroundSkillIds({ ...state, backgroundSkillPicks: [] })
     : backgroundSkillIds(state);
-  const classPicks = exclude.classPicks
-    ? mergedClassSkillPickSlots(
-        [],
-        exclude.excludeMulticlassClassKey
-          ? Object.fromEntries(
-              Object.entries(state.classSkillPicksByClass).filter(
-                ([classKey]) => classKey !== exclude.excludeMulticlassClassKey,
-              ),
-            )
-          : state.classSkillPicksByClass,
+  const otherClassSkillPicksByClass = exclude.excludeMulticlassClassKey
+    ? Object.fromEntries(
+        Object.entries(state.classSkillPicksByClass).filter(
+          ([classKey]) => classKey !== exclude.excludeMulticlassClassKey,
+        ),
       )
+    : state.classSkillPicksByClass;
+  const classPicks = exclude.classPicks
+    ? mergedClassSkillPickSlots([], otherClassSkillPicksByClass)
     : mergedClassSkillPickSlots(state.classSkillPicks, state.classSkillPicksByClass);
   const featPicks = exclude.featPicks ? [] : allFeatSkillPicksForCharacter(state);
   const speciesPicks = exclude.speciesPicks ? [] : state.speciesSkillPicks;
@@ -1371,7 +1369,7 @@ function retainSubclassStateForLevel(
   const subclassFeatureChoices = Object.fromEntries(
     choiceKeys
       .filter((key) => state.subclassFeatureChoices[key] != null)
-      .map((key) => [key, state.subclassFeatureChoices[key]!]),
+      .map((key) => [key, state.subclassFeatureChoices[key]]),
   );
   const optionPickKeys = subclassFeatureOptionPickGrants(subclass, level).map((grant) => grant.choiceKey);
   const subclassFeatureOptionPicks = Object.fromEntries(
@@ -1379,7 +1377,7 @@ function retainSubclassStateForLevel(
       const count = subclassFeatureOptionPickCount(subclass, choiceKey, level);
       const current =
         state.subclassFeatureOptionPicks[choiceKey]?.length === count
-          ? state.subclassFeatureOptionPicks[choiceKey]!
+          ? state.subclassFeatureOptionPicks[choiceKey]
           : Array.from({ length: count }, () => null);
       return [choiceKey, current];
     }),
@@ -1425,7 +1423,7 @@ function featChoicesResolver(state: Character): (featKey: string, slotIndex?: nu
   const slots = activeFeatSlots(state);
   return (featKey, slotIndex) => {
     if (slotIndex != null && slots[slotIndex]?.featKey === featKey) {
-      return featChoicesForSlot(state, slots[slotIndex]!.source);
+      return featChoicesForSlot(state, slots[slotIndex].source);
     }
     return featChoicesForKey(
       featKey,
@@ -1464,7 +1462,10 @@ function pruneFeatSpellUses(state: Character): Record<string, number> {
     activeFeatKeys: activeFeatKeys(state),
     featChoicesFor: featChoicesResolver(state),
   });
-  const useTrackers = buildFeatUseTrackers({ activeFeatKeys: activeFeatKeys(state) });
+  const useTrackers = buildFeatUseTrackers({
+    activeFeatKeys: activeFeatKeys(state),
+    proficiencyBonus: proficiencyBonusForLevel(state.level),
+  });
   const validKeys = new Set([
     ...spellTrackers.map((tracker) => tracker.storageKey),
     ...useTrackers.map((tracker) => tracker.featKey),
@@ -1522,7 +1523,7 @@ function allowedFeatCantripOptions(
   index: number,
   source?: FeatSource,
 ): string[] {
-  const ctx = featGrantSpellPickContext(featKey, "cantrip", index);
+  const ctx = featGrantSpellPickContext(featKey, "cantrip", index, proficiencyBonusForLevel(state.level));
   if (!ctx) return [];
   const list = featSpellPickOptionsForEffect(ctx.effect, ctx.pickLevel, {
     activeFeatKeys: activeFeatKeys(state),
@@ -1538,7 +1539,7 @@ function allowedFeatLevel1Options(
   index: number,
   source?: FeatSource,
 ): string[] {
-  const ctx = featGrantSpellPickContext(featKey, "spell", index);
+  const ctx = featGrantSpellPickContext(featKey, "spell", index, proficiencyBonusForLevel(state.level));
   if (!ctx) return [];
   const list = featSpellPickOptionsForEffect(ctx.effect, ctx.pickLevel, {
     activeFeatKeys: activeFeatKeys(state),
@@ -1561,6 +1562,7 @@ function featWeaponProficiencyGrants(state: Character) {
     featChoicesResolver(state),
     derivedAbilityScores(state.abilityScores, state.abilityScoreIncreases),
     [],
+    proficiencyBonusForLevel(state.level),
   );
   return [...grants, ...contributions.weaponProficiencyGrants.map((proficiency) => ({ kind: proficiency }))];
 }
@@ -1592,6 +1594,7 @@ function mergedWeaponProficiencyGrantsForCharacter(
     featChoicesResolver(state),
     derivedAbilityScores(state.abilityScores, state.abilityScoreIncreases),
     [],
+    proficiencyBonusForLevel(state.level),
   );
   return [
     ...grants,
@@ -1647,6 +1650,7 @@ function derivedAbilityModifiers(state: Character): Record<AbilityId, number> {
     featChoicesResolver(state),
     scoresBeforeFeats,
     [],
+    proficiencyBonusForLevel(state.level),
   );
   const scores = derivedAbilityScores(scoresBeforeFeats, contributions.abilityScoreBonuses);
   return {
@@ -1911,7 +1915,7 @@ function retainMulticlassSpellPicks(state: Character): Pick<
         spellbookAllowed,
       );
       const bookSet = new Set(spellbookPicksByClass[classKey]);
-      spellPicksByClass[classKey] = spellPicksByClass[classKey]!.filter((pick) => bookSet.has(pick));
+      spellPicksByClass[classKey] = spellPicksByClass[classKey].filter((pick) => bookSet.has(pick));
     }
   }
   return { cantripPicksByClass, spellPicksByClass, spellbookPicksByClass };
@@ -2711,11 +2715,8 @@ function reduceCharacter(state: Character, action: CharacterAction, tableRules: 
     }
     case "SET_BACKGROUND": {
       const selectingCustom = isCustomBackground(action.key);
-      const backgroundSkillPicks = selectingCustom
-        ? state.backgroundSkillPicks.length === 2
-          ? state.backgroundSkillPicks
-          : [null, null]
-        : state.backgroundSkillPicks;
+      const backgroundSkillPicks =
+        selectingCustom && state.backgroundSkillPicks.length !== 2 ? [null, null] : state.backgroundSkillPicks;
       const nextBackground = {
         backgroundKey: action.key,
         backgroundSkillPicks,
@@ -2783,7 +2784,7 @@ function reduceCharacter(state: Character, action: CharacterAction, tableRules: 
     case "SET_EXTRA_FEAT_PROFICIENCY_PICK": {
       if (action.featIndex < 0 || action.featIndex >= state.extraFeats.length) return state;
       const currentChoices = state.extraFeatChoices[action.featIndex] ?? EMPTY_FEAT_CHOICES;
-      const featKey = state.extraFeats[action.featIndex]!;
+      const featKey = state.extraFeats[action.featIndex];
       const proficiencyPicks = applyFeatProficiencyPick(
         currentChoices.proficiencyPicks,
         action.pickIndex,
@@ -3269,7 +3270,7 @@ function reduceCharacter(state: Character, action: CharacterAction, tableRules: 
       const currentLevelPath = effectiveLevelPath(state);
       if (!state.classKey || currentLevelPath.length === 0) return state;
       if (state.level >= maxCharacterLevelFor(state.classKey)) return state;
-      const lastClassKey = currentLevelPath[currentLevelPath.length - 1]!;
+      const lastClassKey = currentLevelPath[currentLevelPath.length - 1];
       const levelPath = [...currentLevelPath, lastClassKey];
       return applyLevelFromPath(state, levelPath, tableRules);
     }
@@ -3392,7 +3393,7 @@ function reduceCharacter(state: Character, action: CharacterAction, tableRules: 
       if (count < 1 || action.index < 0 || action.index >= count) return state;
       const current =
         state.subclassFeatureOptionPicks[action.choiceKey]?.length === count
-          ? state.subclassFeatureOptionPicks[action.choiceKey]!
+          ? state.subclassFeatureOptionPicks[action.choiceKey]
           : Array.from({ length: count }, () => null);
       if (
         !isValidSubclassFeatureOptionPick(
@@ -3426,7 +3427,7 @@ function reduceCharacter(state: Character, action: CharacterAction, tableRules: 
       if (count <= 0 || action.index < 0 || action.index >= count) return state;
       const current =
         state.subclassToolPicks[action.featureKey]?.length === count
-          ? state.subclassToolPicks[action.featureKey]!
+          ? state.subclassToolPicks[action.featureKey]
           : initialSubclassToolPicks(subclass, beforeSubclass)[action.featureKey] ??
             suggestedSubclassToolPicks(subclass, grant, count, beforeSubclass);
       const takenTools = [
@@ -4137,7 +4138,7 @@ function reduceCharacter(state: Character, action: CharacterAction, tableRules: 
       const maxByDie = hitDiceMaxForState(state);
       const dice = Object.keys(maxByDie).map(Number);
       if (dice.length === 1) {
-        const die = dice[0]!;
+        const die = dice[0];
         next.hitDiceRemaining = { ...state.hitDiceRemaining, [die]: value === max ? null : value };
       }
       return next;

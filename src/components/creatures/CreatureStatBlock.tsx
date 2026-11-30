@@ -18,7 +18,8 @@ export function CreatureStatBlock({ block, formLabel }: CreatureStatBlockProps) 
 
   const attributeSummary = PHYSICAL_ABILITIES.map((ability) => {
     const score = block.abilities[ability];
-    return `${t(`rules.ability.${ability}`)} ${score} (${formatModifier(abilityModifier(score))})`;
+    const abilityName = t(`rules.ability.${ability}`);
+  return `${abilityName} ${score} (${formatModifier(abilityModifier(score))})`;
   }).join(", ");
 
   return (

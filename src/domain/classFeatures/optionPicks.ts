@@ -37,7 +37,7 @@ export function resolveClassFeatureOptionPickCount(
       .map(([entryLevel, count]) => [Number(entryLevel), count] as const)
       .filter(([entryLevel]) => entryLevel <= level)
       .sort((a, b) => b[0] - a[0]);
-    if (entries.length > 0) return entries[0]![1] ?? effect.count ?? 1;
+    if (entries.length > 0) return entries[0][1] ?? effect.count ?? 1;
   }
   return effect.count ?? 1;
 }

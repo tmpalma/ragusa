@@ -53,7 +53,7 @@ export function ElixirsPickList({
       removeConfirmName={(key) => options.find((entry) => entry.key === key)?.name ?? key}
       renderSelected={(key) => {
         const option = options.find((entry) => entry.key === key);
-        if (!option) return key;
+        if (!option) return <>{key}</>;
         return (
           <span className={combatStyles.maneuverPickEntry}>
             <span className={combatStyles.maneuverPickName}>{option.name}</span>

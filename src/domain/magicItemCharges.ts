@@ -2,7 +2,7 @@ import { MAGIC_ITEMS, findByKey } from "../data";
 
 /** Fixed charge pool from catalog desc (e.g. "has 6 charges"); ignores dice pools like "1d3 charges". */
 export function magicItemChargeMaxFromDesc(desc: string): number | null {
-  const match = desc.match(/\b(?:has|have)\s+(\d+)\s+charges?\b/i);
+  const match = /\b(?:has|have)\s+(\d+)\s+charges?\b/i.exec(desc);
   if (!match) return null;
   const amount = Number(match[1]);
   return Number.isFinite(amount) && amount > 0 ? amount : null;

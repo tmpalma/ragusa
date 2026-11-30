@@ -9,7 +9,6 @@ import {
   spellSlotRow,
   spellSlotsByLevel,
 } from "./spellProgression";
-import type { ClassData } from "../data/types";
 import { spellPickLimitsForClass } from "./spellSelection";
 import { effectiveSpellSlotRow, slotsByLevelFromRow } from "./spellcasting";
 
@@ -206,7 +205,7 @@ describe("spellProgression at level 5", () => {
 describe("spellProgressionRowForLevel fallback", () => {
   it("reuses the highest row below a missing cap level", () => {
     const bard = findByKey(CLASSES, "bard")!;
-    const clone = structuredClone(bard) as ClassData;
+    const clone = structuredClone(bard);
   const progression = clone.spellProgression!;
     delete progression.byCharacterLevel[6];
     expect(spellPickLimitsForClass(clone, ZERO_MODS, 6).spellSlots).toBe(9);
@@ -219,7 +218,7 @@ describe("spellProgressionRowForLevel fallback", () => {
 describe("effectiveSpellSlotRow fallback", () => {
   it("reuses the highest slot row below a missing cap level", () => {
     const bard = findByKey(CLASSES, "bard")!;
-    const clone = structuredClone(bard) as ClassData;
+    const clone = structuredClone(bard);
     delete clone.spellSlots!.byCharacterLevel[6];
     expect(effectiveSpellSlotRow(clone, null, 6)).toEqual(bard.spellSlots!.byCharacterLevel[5]);
     expect(slotsByLevelFromRow(effectiveSpellSlotRow(clone, null, 6))).toEqual(spellSlotsByLevel(bard, 5));

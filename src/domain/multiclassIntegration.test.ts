@@ -80,6 +80,7 @@ const emptyFeatContributions = collectFeatContributions(
   () => EMPTY_FEAT_CHOICES,
   {} as never,
   [],
+  2,
 );
 
 describe("multiclass integration", () => {
@@ -323,7 +324,7 @@ describe("multiclass integration", () => {
       ]);
 
       for (const { classKey, classLevel } of resolvedClassLevels(character.levelPath)) {
-        expect(classHasFeatGrantAtLevel(findByKey(CLASSES, classKey)!, classLevel)).toBe(false);
+        expect(classHasFeatGrantAtLevel(findByKey(CLASSES, classKey), classLevel)).toBe(false);
       }
     });
   });

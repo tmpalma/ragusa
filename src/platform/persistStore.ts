@@ -44,7 +44,7 @@ export function createIndexedDbPersistStore(): PersistStore {
     async get(key: string): Promise<string | null> {
       const db = await openIndexedDb();
       const tx = db.transaction(STORE_NAME, "readonly");
-      const value = await idbRequest(tx.objectStore(STORE_NAME).get(key));
+      const value: unknown = await idbRequest(tx.objectStore(STORE_NAME).get(key));
       return typeof value === "string" ? value : null;
     },
 
@@ -78,11 +78,12 @@ export function createPreferencesPersistStore(): PersistStore {
 export function createMemoryPersistStore(initial?: Record<string, string>): PersistStore {
   const data = new Map(Object.entries(initial ?? {}));
   return {
-    async get(key: string): Promise<string | null> {
-      return data.get(key) ?? null;
+    get(key: string): Promise<string | null> {
+      return Promise.resolve(data.get(key) ?? null);
     },
-    async set(key: string, value: string): Promise<void> {
+    set(key: string, value: string): Promise<void> {
       data.set(key, value);
+      return Promise.resolve();
     },
   };
 }

@@ -72,7 +72,8 @@ function asiEffect(raw: RawFeat): string | null {
   if (!choose) return null;
   const abilities = (choose.from ?? []).map((ability) => `"${ability}"`).join(", ");
   const points = choose.amount ?? 1;
-  return `{ type: "ability_score_increase", points: ${points}, maxScore: 20${abilities ? `, allowedAbilities: [${abilities}]` : ""} }`;
+  const allowed = abilities ? `, allowedAbilities: [${abilities}]` : "";
+  return `{ type: "ability_score_increase", points: ${points}, maxScore: 20${allowed} }`;
 }
 
 function stubDefinition(key: string, raw: RawFeat): string {

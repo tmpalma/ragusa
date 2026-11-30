@@ -20,6 +20,7 @@ import { buildFeatSpellUseTrackers, EMPTY_FEAT_CHOICES } from "../domain/featEff
 import { countAttunedSlots } from "../domain/attunement";
 import { findGenericVariant, variantMatchesWeapon } from "../domain/genericVariantMatcher";
 import { INITIAL_CHARACTER, activeFeatKeysFromCharacter, characterReducer } from "./characterState";
+import { compareCodeUnits } from "../domain/compareStrings";
 
 describe("characterReducer armor", () => {
   it("wears one body armor and one shield independently when added", () => {
@@ -502,7 +503,7 @@ describe("characterReducer human versatile feat", () => {
     const activeFeatKeys = activeFeatKeysFromCharacter(state);
     const featChoicesFor = featChoicesResolverForCharacter(state);
     const granted = buildFeatGrantedSpells({ activeFeatKeys, featChoicesFor });
-    expect(granted.map((entry) => entry.spellKey).sort()).toEqual(["burning-hands", "fire-bolt", "light"]);
+    expect(granted.map((entry) => entry.spellKey).sort(compareCodeUnits)).toEqual(["burning-hands", "fire-bolt", "light"]);
 
     state = characterReducer(state, { type: "SET_CLASS_GRANTED_FEAT", level: 4, key: "fey-touched" });
     state = characterReducer(state, {
@@ -521,7 +522,7 @@ describe("characterReducer human versatile feat", () => {
       activeFeatKeys: activeFeatKeysFromCharacter(state),
       featChoicesFor: featChoicesResolverForCharacter(state),
     });
-    expect(feyGranted.map((entry) => entry.spellKey).sort()).toEqual(["misty-step", "sleep"]);
+    expect(feyGranted.map((entry) => entry.spellKey).sort(compareCodeUnits)).toEqual(["misty-step", "sleep"]);
   });
 
   it("persists class-granted Magic Connoisseur L1 and L2 spell picks", () => {
@@ -553,7 +554,7 @@ describe("characterReducer human versatile feat", () => {
       activeFeatKeys: activeFeatKeysFromCharacter(state),
       featChoicesFor: featChoicesResolverForCharacter(state),
     });
-    expect(trackers.map((tracker) => tracker.spellKey).sort()).toEqual(["burning-hands", "misty-step"]);
+    expect(trackers.map((tracker) => tracker.spellKey).sort(compareCodeUnits)).toEqual(["burning-hands", "misty-step"]);
   });
 
   it("rejects duplicate spell picks across two magic initiate feats", () => {

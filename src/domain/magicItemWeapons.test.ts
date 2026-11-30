@@ -25,6 +25,7 @@ describe("magicItemWeapons", () => {
 describe("buildCombatActions magic item weapons", () => {
   it("adds Javelin of Lightning to attack cards", () => {
     const lists = buildCombatActions({
+      proficiencyBonus: 2,
       speciesKey: null,
       weapons: [],
       abilityModifiers: { str: 2, dex: 2, con: 0, int: 0, wis: 0, cha: 0 },

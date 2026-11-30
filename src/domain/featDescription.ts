@@ -71,10 +71,10 @@ function parsePipeTableBlock(block: string): FeatCombatReferenceOption["table"] 
 }
 
 function parseBoldOption(block: string): { name: string; desc: string } | null {
-  const match = block.match(/^\*\*([^*]+)\*\*\.?\s*(.*)$/s);
+  const match = /^\*\*([^*]+)\*\*\.?/.exec(block);
   if (!match) return null;
   const name = match[1].trim().replace(/\.$/, "");
-  return { name, desc: match[2].trim() };
+  return { name, desc: block.slice(match[0].length).trim() };
 }
 
 function isOptionStart(block: string): boolean {
@@ -105,9 +105,9 @@ export function parseFeatDescriptionReference(desc: string): ParsedFeatDescripti
   let introBlocks = beforeFirstSection;
   if (
     beforeFirstSection.length > 0 &&
-    isPurePipeTableBlock(beforeFirstSection[beforeFirstSection.length - 1]!)
+    isPurePipeTableBlock(beforeFirstSection[beforeFirstSection.length - 1])
   ) {
-    leadingTable = parsePipeTableBlock(beforeFirstSection[beforeFirstSection.length - 1]!);
+    leadingTable = parsePipeTableBlock(beforeFirstSection[beforeFirstSection.length - 1]);
     introBlocks = beforeFirstSection.slice(0, -1);
   }
   const intro = introBlocks.join("\n\n").trim();

@@ -3,7 +3,6 @@ import { localizedVariantDisplayName } from "../domain/genericVariantDisplay";
 import { findGenericVariant } from "../domain/genericVariantMatcher";
 import { formatSpeciesFeatureCombatTitle } from "../domain/speciesFeatures";
 import { formatModifier } from "../domain/modifiers";
-import type { AbilityId } from "../data/types";
 import type { TranslateFn } from "./LocaleContext";
 
 type GlossaryTranslate = (category: string, sourceText: string) => string;
@@ -48,7 +47,7 @@ function attackMetaLine(
     return t("combat.attackMetaWithAbility", {
       bonus: attackMeta.bonus,
       damage,
-      ability: t(`rules.ability.${attackMeta.ability}` as `rules.ability.${AbilityId}`),
+      ability: t(`rules.ability.${attackMeta.ability}`),
     });
   }
   return t("combat.attackMeta", { bonus: attackMeta.bonus, damage });
@@ -93,7 +92,7 @@ export function localizeCombatCard(
         offHandMeta,
       };
     case "weapon": {
-      const masteryMatch = card.description.match(/ · Mastery: (.+)$|^Mastery: (.+)$/);
+      const masteryMatch = / · Mastery: (.+)$|^Mastery: (.+)$/.exec(card.description);
       const masteryName = masteryMatch?.[1] ?? masteryMatch?.[2];
       const baseDescription = card.description.replace(/ · Mastery: .+$|^Mastery: .+$/, "");
       const properties = baseDescription
@@ -230,15 +229,13 @@ export function localizeCombatCard(
             dc: spellMeta.saveDc ?? "",
           })
         : undefined;
-      const spellAttackLine =
-        spellMeta.spellAttackBonus != null
-          ? spellMeta.spellDamage
-            ? t("combat.spellAttackWithDamage", {
-                bonus: formatModifier(spellMeta.spellAttackBonus),
-                damage: spellMeta.spellDamage,
-              })
-            : t("combat.spellAttack", { bonus: formatModifier(spellMeta.spellAttackBonus) })
-          : undefined;
+      let spellAttackLine: string | undefined;
+      if (spellMeta.spellAttackBonus != null) {
+        const bonus = formatModifier(spellMeta.spellAttackBonus);
+        spellAttackLine = spellMeta.spellDamage
+          ? t("combat.spellAttackWithDamage", { bonus, damage: spellMeta.spellDamage })
+          : t("combat.spellAttack", { bonus });
+      }
       const spellDamageLine =
         spellMeta.spellAttackBonus == null && spellMeta.spellDamage ? spellMeta.spellDamage : undefined;
 

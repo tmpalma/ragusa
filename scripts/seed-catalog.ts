@@ -16,6 +16,12 @@ import { loadCatalogSourceRows, CATALOG_SOURCE_ROOT } from "./lib/loadCatalogSou
 import { parseMarkdownMessages, slugify } from "../src/i18n/parseMessages.js";
 import { WEAPON_MASTERY_DESCRIPTIONS } from "./adapters/weaponMasteryDescriptions.js";
 
+/** Column counted per table when verifying the seed (defaults to "key"). */
+const COUNT_COLUMN_BY_TABLE: Partial<Record<string, string>> = {
+  class_spell_lists: "class_key",
+  catalog_strings: "entity_type",
+};
+
 const {
   ADVENTURING_GEAR,
   ALIGNMENTS,
@@ -513,7 +519,7 @@ async function verify(base: string, serviceKey: string, payload: SeedPayload) {
   for (const [table, rows] of Object.entries(payload.sourced)) expected[table] = rows.length;
 
   for (const [table, expectedCount] of Object.entries(expected)) {
-    const column = table === "class_spell_lists" ? "class_key" : table === "catalog_strings" ? "entity_type" : "key";
+    const column = COUNT_COLUMN_BY_TABLE[table] ?? "key";
     const actual = await countRows(base, serviceKey, table, column);
     if (actual !== expectedCount) {
       throw new Error(`${table} count is ${actual}, expected ${expectedCount}`);

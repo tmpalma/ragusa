@@ -123,11 +123,11 @@ export function FeatProficiencyCappedPickList({
       removeConfirmName={(encoded) => featPickLabel(encoded, skillName, toolName)}
       renderSelected={(encoded) => {
         const pick = decodeFeatProficiencyPick(encoded);
-        if (!pick) return encoded;
+        if (!pick) return <>{encoded}</>;
         if (pick.kind === "tool") {
           return <ToolSelectedRow toolId={pick.id} />;
         }
-        return featPickLabel(encoded, skillName, toolName);
+        return <>{featPickLabel(encoded, skillName, toolName)}</>;
       }}
     />
   );

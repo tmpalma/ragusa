@@ -56,6 +56,9 @@ export function DeathSavesBlock({
 }: DeathSavesBlockProps) {
   const { t } = useLocale();
   const canReset = successes > 0 || failures > 0;
+  let statusKey: string | null = null;
+  if (successes >= DEATH_SAVE_MAX) statusKey = "combat.deathSavesStable";
+  else if (failures >= DEATH_SAVE_MAX) statusKey = "combat.deathSavesDead";
 
   return (
     <div className={styles.statCard}>
@@ -79,11 +82,7 @@ export function DeathSavesBlock({
           onChange={onFailuresChange}
         />
       </div>
-      {successes >= DEATH_SAVE_MAX ? (
-        <p className={styles.deathSaveStatus}>{t("combat.deathSavesStable")}</p>
-      ) : failures >= DEATH_SAVE_MAX ? (
-        <p className={styles.deathSaveStatus}>{t("combat.deathSavesDead")}</p>
-      ) : null}
+      {statusKey ? <p className={styles.deathSaveStatus}>{t(statusKey)}</p> : null}
       <button
         type="button"
         className={styles.deathSavesResetButton}

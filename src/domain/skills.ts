@@ -1,19 +1,20 @@
 import type { ProficiencyState } from "../state/characterState";
-import { PROFICIENCY_BONUS } from "./proficiency";
 
 export function skillBonus(
   abilityModifierValue: number,
   proficiencyState: ProficiencyState,
-  jackOfAllTrades = false,
-  proficiencyBonus = PROFICIENCY_BONUS,
+  jackOfAllTrades: boolean,
+  proficiencyBonus: number,
 ): number {
-  const proficiencyPart =
-    proficiencyState === "expert"
-      ? proficiencyBonus * 2
-      : proficiencyState === "proficient"
-        ? proficiencyBonus
-        : jackOfAllTrades
-          ? Math.floor(proficiencyBonus / 2)
-          : 0;
-  return abilityModifierValue + proficiencyPart;
+  return abilityModifierValue + skillProficiencyPart(proficiencyState, jackOfAllTrades, proficiencyBonus);
+}
+
+function skillProficiencyPart(
+  proficiencyState: ProficiencyState,
+  jackOfAllTrades: boolean,
+  proficiencyBonus: number,
+): number {
+  if (proficiencyState === "expert") return proficiencyBonus * 2;
+  if (proficiencyState === "proficient") return proficiencyBonus;
+  return jackOfAllTrades ? Math.floor(proficiencyBonus / 2) : 0;
 }

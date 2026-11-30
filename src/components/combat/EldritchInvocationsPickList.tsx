@@ -78,7 +78,7 @@ export function EldritchInvocationsPickList({
         const entry = selectedEntries[listIndex];
         const slotIndex = entry?.slotIndex ?? listIndex;
         const option = allOptions.find((item) => item.key === key);
-        if (!option) return key;
+        if (!option) return <>{key}</>;
 
         const cantripChoiceKey = option.cantripChoiceKey
           ? invocationCantripChoiceKey(option.cantripChoiceKey, slotIndex)

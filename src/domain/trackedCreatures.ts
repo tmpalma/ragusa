@@ -28,6 +28,7 @@ export {
   trackedCreatureDisplayHp,
   updateTrackedCreatureHp,
 } from "./trackedCreatures/instances";
+import { compareCodeUnits } from "./compareStrings";
 
 export interface AvailableCreatureSource {
   definition: CreatureSourceDefinition;
@@ -74,7 +75,7 @@ function listAvailableSourceKeys(
     if (!definition.isAvailable(ctx)) continue;
     keys.push(definition.sourceKey);
   }
-  return keys.sort();
+  return keys.sort(compareCodeUnits);
 }
 
 export function hasAvailableCompanionSlots(character: Character): boolean {

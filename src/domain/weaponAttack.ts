@@ -1,6 +1,5 @@
 import type { AbilityId, WeaponData } from "../data/types";
 import { formatModifier } from "./modifiers";
-import { PROFICIENCY_BONUS } from "./proficiency";
 
 export interface WeaponAttack {
   ability: AbilityId;
@@ -72,7 +71,7 @@ export function isMagicWeaponAttack(input: {
 export function computeWeaponAttack(
   weapon: WeaponData,
   abilityModifiers: Record<AbilityId, number>,
-  proficiencyBonus = PROFICIENCY_BONUS,
+  proficiencyBonus: number,
   extraAttackBonus = 0,
   proficient = true,
   martialArtsDie?: string | null,
@@ -97,7 +96,7 @@ export function computeWeaponAttack(
 
 export function computeUnarmedStrike(
   abilityModifiers: Record<AbilityId, number>,
-  proficiencyBonus = PROFICIENCY_BONUS,
+  proficiencyBonus: number,
   martialArtsDie?: string | null,
   featUnarmedDie?: string | null,
 ): WeaponAttack {

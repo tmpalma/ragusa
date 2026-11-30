@@ -102,7 +102,7 @@ export function FeatCombatChoices({ featKey }: FeatCombatChoicesProps) {
     return (
       <Combobox
         id={`${idPrefix}-damage-type`}
-        label={t(featCombatDamageTypeLabelKey(featKey) as "character.featDamageType")}
+        label={t(featCombatDamageTypeLabelKey(featKey))}
         value={choices.damageTypePick}
         onChange={(key) => setDamageType(key)}
         options={featDamageTypeOptions(featKey).map((damageType) => ({

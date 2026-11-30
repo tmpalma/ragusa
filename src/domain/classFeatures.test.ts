@@ -872,6 +872,7 @@ describe("buildCombatActions class features", () => {
       masteryLabel: (mastery: string) => mastery,
     };
     const actions = buildCombatActions({
+      proficiencyBonus: 2,
       speciesKey: null,
       weapons: [{ id: "w1", key: "dagger" }],
       abilityModifiers: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 },
@@ -1238,6 +1239,7 @@ describe("computeDerivedStats class features", () => {
 describe("buildCombatActions weapon mastery", () => {
   it("annotates mastered owned weapons", () => {
     const actions = buildCombatActions({
+      proficiencyBonus: 2,
       speciesKey: null,
       weapons: [{ id: "w1", key: "dagger" }],
       abilityModifiers: { str: 0, dex: 2, con: 0, int: 0, wis: 0, cha: 0 },
@@ -1791,6 +1793,7 @@ describe("remaining subclass L3 interactions", () => {
       masteryLabel: (mastery: string) => mastery,
     };
     const actions = buildCombatActions({
+      proficiencyBonus: 2,
       speciesKey: null,
       weapons: [],
       abilityModifiers: input.abilityModifiers,

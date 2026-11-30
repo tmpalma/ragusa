@@ -1,7 +1,6 @@
 import type { AbilityId, ActionTiming } from "../data/types";
 import type { CombatCard } from "./combatActions";
 import { findSpellByKey, type CharacterSpellEntry } from "./spellSelection";
-import { PROFICIENCY_BONUS } from "./proficiency";
 
 const SAVE_ABILITY_PATTERN =
   /\b(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw/i;
@@ -12,9 +11,9 @@ const SPELL_RANGE_FEET_PATTERN = /^(\d+)\s+feet$/i;
 
 const SPELL_SNIPER_RANGE_BONUS_FEET = 60;
 
-const SPELL_DAMAGE_PATTERN = /(\d+)d(\d+)\s+(\w+)\s+damage/i;
+const SPELL_DAMAGE_PATTERN = /(?<!\d)(\d+)d(\d+)\s+(\w+)\s+damage/i;
 
-const SORCEROUS_BURST_DAMAGE_PATTERN = /(\d+)d(\d+)\s+damage\b/i;
+const SORCEROUS_BURST_DAMAGE_PATTERN = /(?<!\d)(\d+)d(\d+)\s+damage\b/i;
 
 const SORCEROUS_BURST_KEY = "sorcerous-burst";
 
@@ -26,6 +25,13 @@ const SAVE_ABILITY_MAP: Record<string, AbilityId> = {
   wisdom: "wis",
   charisma: "cha",
 };
+
+/** Eldritch Blast beams by character level (1 → 2 at 5, 3 at 11, 4 at 17). */
+function eldritchBlastBeamCount(characterLevel: number): number {
+  if (characterLevel >= 17) return 4;
+  if (characterLevel >= 11) return 3;
+  return characterLevel >= 5 ? 2 : 1;
+}
 
 export function castingTimeToActionTiming(castingTime: string): ActionTiming | null {
   switch (castingTime) {
@@ -116,7 +122,7 @@ export function resolveCantripSpellDamage(
   if (spellKey === ELDRITCH_BLAST_KEY) {
     const base = extractSpellDamageDice(description);
     if (!base) return null;
-    const beamCount = characterLevel >= 17 ? 4 : characterLevel >= 11 ? 3 : characterLevel >= 5 ? 2 : 1;
+    const beamCount = eldritchBlastBeamCount(characterLevel);
     const formatted = formatSpellDamage(base);
     return beamCount > 1 ? `${formatted} × ${beamCount}` : formatted;
   }
@@ -162,7 +168,7 @@ export interface SpellCastContext {
   classAttackBonus?: number;
   classSaveDc?: number;
   abilityModifiers: Record<AbilityId, number>;
-  proficiencyBonus?: number;
+  proficiencyBonus: number;
   speciesSpellcastingAbility?: AbilityId | null;
   characterLevel?: number;
   hasSpellSniper?: boolean;
@@ -178,7 +184,7 @@ function resolveSpellCastStat(
 ): number | undefined {
   if (!context) return undefined;
 
-  const proficiencyBonus = context.proficiencyBonus ?? PROFICIENCY_BONUS;
+  const { proficiencyBonus } = context;
   const baseFromAbility = (ability: AbilityId) =>
     kind === "attack"
       ? context.abilityModifiers[ability] + proficiencyBonus

@@ -37,7 +37,9 @@ export function isCharacterRoute(pathname: string): boolean {
   return pathname === "/character" || pathname.startsWith("/character/");
 }
 
-export function visibleCharacterViews(character: Character) {
+export function visibleCharacterViews(
+  character: Character,
+): readonly (typeof CHARACTER_VIEWS)[number][] {
   if (characterHasCompanionTab(character)) return CHARACTER_VIEWS;
   return CHARACTER_VIEWS.filter((view) => view.id !== "companions");
 }

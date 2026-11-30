@@ -24,7 +24,7 @@ describe("buildTrainingSummary", () => {
       level: 1,
       classFeatureChoices: {},
       subclassKey: null,
-      featContributions: collectFeatContributions([], () => EMPTY_FEAT_CHOICES, {} as never, []),
+      featContributions: collectFeatContributions([], () => EMPTY_FEAT_CHOICES, {} as never, [], 2),
     });
     expect(summary.armorCategories).toEqual(["light", "medium", "heavy"]);
     expect(summary.shieldProficiency).toBe(true);
@@ -39,6 +39,7 @@ describe("buildTrainingSummary", () => {
       () => EMPTY_FEAT_CHOICES,
       {} as never,
       [],
+      2,
     );
     const summary = buildTrainingSummary({
       classData: wizard,
@@ -59,6 +60,7 @@ describe("buildTrainingSummary", () => {
       () => EMPTY_FEAT_CHOICES,
       {} as never,
       [],
+      2,
     );
     const summary = buildTrainingSummary({
       classData: findByKey(CLASSES, "wizard"),
@@ -79,7 +81,7 @@ describe("buildTrainingSummary", () => {
       level: 3,
       classFeatureChoices: {},
       subclassKey: "hunter",
-      featContributions: collectFeatContributions([], () => EMPTY_FEAT_CHOICES, {} as never, []),
+      featContributions: collectFeatContributions([], () => EMPTY_FEAT_CHOICES, {} as never, [], 2),
     });
     expect(summary.weaponKinds).toContain("martial");
   });
@@ -95,6 +97,7 @@ describe("multiclass training merge", () => {
     () => EMPTY_FEAT_CHOICES,
     {} as never,
     [],
+    2,
   );
 
   it("Fighter dip does not grant Heavy armor or new save proficiencies", () => {

@@ -42,7 +42,7 @@ describe("enspelledVariants", () => {
       expect(spell?.level).toBe(1);
       expect(["Abjuration", "Illusion"]).toContain(spell?.school);
     }
-    expect(isValidEnspelledSpellPick("enspelled-armor-level-1", options[0]!)).toBe(true);
+    expect(isValidEnspelledSpellPick("enspelled-armor-level-1", options[0])).toBe(true);
     const burningHands = SPELLS.find((spell) => spell.name === "Burning Hands");
     if (burningHands) {
       expect(isValidEnspelledSpellPick("enspelled-armor-level-1", burningHands.key)).toBe(false);

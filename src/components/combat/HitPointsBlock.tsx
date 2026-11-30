@@ -43,7 +43,7 @@ export function HitPointsBlock({
   const displayCurrent = hpDisplay?.current ?? currentHp;
   const displayMax = hpDisplay?.max ?? maxHp;
   const tempSuffix = hpDisplay?.tempSuffix ?? "";
-  const tempGrant = tempActive ? tempRemaining! : 0;
+  const tempGrant = tempActive ? tempRemaining : 0;
   const maxBonusActive = maxHpBonus > 0;
   const [pendingMaxBonus, setPendingMaxBonus] = useState(0);
   const [pendingGrant, setPendingGrant] = useState(0);
@@ -184,7 +184,7 @@ export function HitPointsBlock({
             currentLabel={t("combat.currentTempHp")}
             onChange={(next) => {
               if (next <= 0) onTempChange(null);
-              else onTempChange(tempMax!, next);
+              else onTempChange(tempMax, next);
             }}
             controlsClassName={styles.hpControls}
             stepperClassName={`${styles.combatStepper} ${styles.combatStepperTemp}`}

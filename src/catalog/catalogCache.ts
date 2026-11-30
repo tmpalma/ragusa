@@ -32,11 +32,11 @@ async function readFilesystem(): Promise<string | null> {
   }
 }
 
-async function saveWeb(json: string): Promise<void> {
+function saveWeb(json: string): void {
   localStorage.setItem(PREFERENCES_KEY, json);
 }
 
-async function readWeb(): Promise<string | null> {
+function readWeb(): string | null {
   return localStorage.getItem(PREFERENCES_KEY);
 }
 
@@ -56,7 +56,7 @@ export async function saveCatalogCache(payload: CatalogPayload): Promise<void> {
     await writeFilesystem(json);
     return;
   }
-  await saveWeb(json);
+  saveWeb(json);
 }
 
 export async function readCatalogCache(): Promise<CatalogPayload | null> {
@@ -66,7 +66,7 @@ export async function readCatalogCache(): Promise<CatalogPayload | null> {
     raw = pref.value ?? null;
     if (!raw) raw = await readFilesystem();
   } else {
-    raw = await readWeb();
+    raw = readWeb();
   }
   if (!raw) return null;
   try {

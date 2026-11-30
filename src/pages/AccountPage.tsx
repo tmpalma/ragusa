@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type SubmitEvent } from "react";
 import { useNavigate } from "react-router";
 import { ConfirmDialog } from "../components/confirm/ConfirmDialog";
 import { useLocale } from "../i18n/LocaleContext";
@@ -39,6 +39,10 @@ import styles from "./AccountPage.module.css";
 type PendingDelete =
   | { kind: "character"; id: string; title: string }
   | { kind: "campaign"; id: string; title: string };
+
+function deleteConfirmKey(kind: PendingDelete["kind"]): string {
+  return kind === "character" ? "account.deleteCharacterConfirm" : "account.deleteCampaignConfirm";
+}
 
 function libraryErrorMessage(
   error: unknown,
@@ -148,7 +152,7 @@ export function AccountPage() {
     campaignDispatch({ type: "HYDRATE_MEMBERS", members: storedMembers });
   }
 
-  function submitIdentity(event: FormEvent<HTMLFormElement>) {
+  function submitIdentity(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const nextEmail = normalizeEmail(email);
     if (!isValidEmail(nextEmail)) {
@@ -187,7 +191,7 @@ export function AccountPage() {
     });
   }
 
-  function createCharacter(event: FormEvent<HTMLFormElement>) {
+  function createCharacter(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!identity) return;
     const title = characterName.trim();
@@ -223,7 +227,7 @@ export function AccountPage() {
     await saveActivePlay(identity.email, { campaignId: record.id });
   }
 
-  function createCampaign(event: FormEvent<HTMLFormElement>) {
+  function createCampaign(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!identity) return;
     const title = campaignName.trim();
@@ -251,7 +255,7 @@ export function AccountPage() {
       completeLibraryCharacterOpen();
       await refreshHomebrewItemRegistryForCharacter(identity.email, record.id);
       await saveActivePlay(identity.email, { characterId: record.id });
-      navigate("/character");
+      void navigate("/character");
     });
   }
 
@@ -259,11 +263,11 @@ export function AccountPage() {
     if (!identity) return;
     await run(async () => {
       await bindActiveCampaign(campaignId);
-      navigate("/campaign");
+      void navigate("/campaign");
     });
   }
 
-  function seat(event: FormEvent<HTMLFormElement>, characterId: string) {
+  function seat(event: SubmitEvent<HTMLFormElement>, characterId: string) {
     event.preventDefault();
     if (!identity) return;
     const campaignId = seatChoice[characterId] ?? "";
@@ -540,12 +544,7 @@ export function AccountPage() {
       <ConfirmDialog
         open={pendingDelete != null}
         message={
-          pendingDelete
-            ? t(
-                pendingDelete.kind === "character" ? "account.deleteCharacterConfirm" : "account.deleteCampaignConfirm",
-                { name: pendingDelete.title },
-              )
-            : ""
+          pendingDelete ? t(deleteConfirmKey(pendingDelete.kind), { name: pendingDelete.title }) : ""
         }
         confirmLabel={t("account.delete")}
         onCancel={() => setPendingDelete(null)}

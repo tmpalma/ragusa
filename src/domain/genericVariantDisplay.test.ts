@@ -7,6 +7,7 @@ import {
   variantDisplayName,
   variantRarityLocaleKey,
 } from "./genericVariantDisplay";
+import { compareCodeUnits } from "./compareStrings";
 
 function variant(key: string) {
   const row = findByKey(GENERIC_VARIANTS, key);
@@ -90,7 +91,7 @@ describe("Armory picker filtering", () => {
   it("limits Elven Chain to chain mail and chain shirt", () => {
     const keys = armorForVariant(findGenericVariant("elven-chain"))
       .map((row) => row.key)
-      .sort();
+      .sort(compareCodeUnits);
     expect(keys).toEqual(["chain-mail", "chain-shirt"]);
   });
 

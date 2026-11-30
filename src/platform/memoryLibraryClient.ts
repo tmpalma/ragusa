@@ -70,6 +70,12 @@ function assertOwnedCampaignIds(email: string, campaignIds: string[], campaigns:
  * In-memory stand-in for the library edge function.
  * A character can have at most one membership. Import always inserts a new row.
  */
+/** Sort comparator: later `updatedAt` first. */
+function newestFirst(a: string, b: string): number {
+  if (a < b) return 1;
+  return a > b ? -1 : 0;
+}
+
 export function createMemoryLibraryClient(): LibraryClient {
   const players = new Map<string, PlayerRow>();
   const characters = new Map<string, CharacterRow>();
@@ -198,7 +204,7 @@ export function createMemoryLibraryClient(): LibraryClient {
       return [...characters.values()]
         .filter((row) => row.ownerEmail === ownerEmail)
         .map(characterSummary)
-        .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : a.title.localeCompare(b.title)));
+        .sort((a, b) => newestFirst(a.updatedAt, b.updatedAt) || a.title.localeCompare(b.title));
     },
 
     async createCharacter(email, input) {
@@ -260,7 +266,7 @@ export function createMemoryLibraryClient(): LibraryClient {
       return [...campaigns.values()]
         .filter((row) => row.ownerEmail === ownerEmail)
         .map(campaignSummary)
-        .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : a.title.localeCompare(b.title)));
+        .sort((a, b) => newestFirst(a.updatedAt, b.updatedAt) || a.title.localeCompare(b.title));
     },
 
     async createCampaign(email, input) {
@@ -353,7 +359,7 @@ export function createMemoryLibraryClient(): LibraryClient {
           data: structuredClone(row.data),
           updatedAt: row.updatedAt,
         }))
-        .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : a.data.name.localeCompare(b.data.name)));
+        .sort((a, b) => newestFirst(a.updatedAt, b.updatedAt) || a.data.name.localeCompare(b.data.name));
     },
 
     async createHomebrewItem(email, input) {

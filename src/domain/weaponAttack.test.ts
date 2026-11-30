@@ -50,7 +50,7 @@ describe("offHandDamageModifier", () => {
 
 describe("computeWeaponAttack", () => {
   it("adds proficiency to the melee ability modifier", () => {
-    const attack = computeWeaponAttack(weapon(), MODIFIERS);
+    const attack = computeWeaponAttack(weapon(), MODIFIERS, 2);
     expect(attack.ability).toBe("str");
     expect(attack.attackBonus).toBe(5);
     expect(attack.damage).toBe("1d8+3 Slashing");
@@ -64,7 +64,7 @@ describe("computeWeaponAttack", () => {
       damageType: "Piercing",
       properties: ["Ammunition (Range 150/600; Arrow)", "Heavy"],
     });
-    const attack = computeWeaponAttack(longbow, MODIFIERS);
+    const attack = computeWeaponAttack(longbow, MODIFIERS, 2);
     expect(attack.ability).toBe("dex");
     expect(attack.attackBonus).toBe(3);
     expect(attack.damage).toBe("1d8+1 Piercing");
@@ -78,7 +78,7 @@ describe("computeWeaponAttack", () => {
       damageType: "Piercing",
       properties: ["Finesse", "Light"],
     });
-    const attack = computeWeaponAttack(dagger, DEX_FOCUSED);
+    const attack = computeWeaponAttack(dagger, DEX_FOCUSED, 2);
     expect(attack.ability).toBe("dex");
     expect(attack.attackBonus).toBe(6);
     expect(attack.damage).toBe("1d4+4 Piercing");
@@ -93,7 +93,7 @@ describe("computeWeaponAttack", () => {
       properties: ["Finesse", "Light"],
     });
     const lowDex: Record<AbilityId, number> = { str: -2, dex: -1, con: 0, int: 0, wis: 0, cha: 0 };
-    const attack = computeWeaponAttack(dagger, lowDex);
+    const attack = computeWeaponAttack(dagger, lowDex, 2);
     expect(attack.damage).toBe("1d4-1 Piercing");
     expect(attack.offHandDamage).toBe("1d4-1 Piercing");
   });
@@ -106,8 +106,8 @@ describe("computeWeaponAttack", () => {
       properties: ["Ammunition (Range 100/400; Bolt)", "Heavy", "Loading", "Two-Handed"],
     });
     const mods: Record<AbilityId, number> = { str: 0, dex: 2, con: 0, int: 4, wis: 0, cha: 0 };
-    const mundane = computeWeaponAttack(crossbow, mods);
-    const magic = computeWeaponAttack(crossbow, mods, undefined, 0, true, null, 0, "int");
+    const mundane = computeWeaponAttack(crossbow, mods, 2);
+    const magic = computeWeaponAttack(crossbow, mods, 2, 0, true, null, 0, "int");
     expect(mundane.ability).toBe("dex");
     expect(mundane.attackBonus).toBe(4);
     expect(magic.ability).toBe("int");
@@ -129,7 +129,7 @@ describe("computeWeaponAttack", () => {
 
 describe("computeUnarmedStrike", () => {
   it("uses Strength and 1 plus the Strength modifier for damage", () => {
-    const attack = computeUnarmedStrike(MODIFIERS);
+    const attack = computeUnarmedStrike(MODIFIERS, 2);
     expect(attack.ability).toBe("str");
     expect(attack.attackBonus).toBe(5);
     expect(attack.damage).toBe("1+3 Bludgeoning");

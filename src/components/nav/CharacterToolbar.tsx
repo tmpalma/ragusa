@@ -88,16 +88,16 @@ export function CharacterToolbar() {
 
   return (
     <div className={styles.toolbar} aria-label={t("app.menuActions")}>
-      <button type="button" className={styles.action} onClick={handleCopy}>
+      <button type="button" className={styles.action} onClick={() => void handleCopy()}>
         {copied ? t("sheet.copied") : t("sheet.copyMarkdown")}
       </button>
-      <button type="button" className={styles.action} onClick={handleDownload}>
+      <button type="button" className={styles.action} onClick={() => void handleDownload()}>
         {t("sheet.downloadMarkdown")}
       </button>
-      <button type="button" className={styles.action} onClick={handleDownloadPdf} disabled={pdfBusy}>
+      <button type="button" className={styles.action} onClick={() => void handleDownloadPdf()} disabled={pdfBusy}>
         {pdfBusy ? t("sheet.downloadPdfBusy") : t("sheet.downloadPdf")}
       </button>
-      <button type="button" className={styles.action} onClick={handleSave}>
+      <button type="button" className={styles.action} onClick={() => void handleSave()}>
         {t("app.save")}
       </button>
       <button type="button" className={styles.action} onClick={() => setLoadDialogOpen(true)}>

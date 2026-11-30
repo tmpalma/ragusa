@@ -98,7 +98,7 @@ export function SubclassChoicesInput({ subclass }: { subclass: SubclassData }) {
           : grant.featureKey;
         const grantPicks =
           character.subclassToolPicks[grant.featureKey]?.length === count
-            ? character.subclassToolPicks[grant.featureKey]!
+            ? character.subclassToolPicks[grant.featureKey]
             : Array.from({ length: count }, () => null);
         const takenTools: ToolId[] = [
           ...toolsBeforeSubclass,
@@ -223,7 +223,7 @@ export function SubclassChoicesInput({ subclass }: { subclass: SubclassData }) {
         const options = subclassFeatureOptionPickOptions(subclass, effect.choiceKey, character.level);
         const grantPicks =
           character.subclassFeatureOptionPicks[effect.choiceKey]?.length === count
-            ? character.subclassFeatureOptionPicks[effect.choiceKey]!
+            ? character.subclassFeatureOptionPicks[effect.choiceKey]
             : Array.from({ length: count }, () => null);
 
         return (

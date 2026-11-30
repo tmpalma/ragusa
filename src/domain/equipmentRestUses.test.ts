@@ -10,6 +10,7 @@ import {
   removeGearEquipmentRestUses,
   restoreEquipmentRestUsesOnShortRest,
 } from "./equipmentRestUses";
+import { compareCodeUnits } from "./compareStrings";
 
 function poolsForKey(key: string) {
   return equipmentRestUsePoolsForMagicItem(key);
@@ -61,7 +62,7 @@ describe("equipmentRestUsePools", () => {
     expect(luck).toBeTruthy();
     const pools = equipmentRestUsePoolsForVariant("luck-blade");
     expect(pools).toHaveLength(2);
-    expect(pools.map((pool) => pool.id).sort()).toEqual(["luck", "wish"]);
+    expect(pools.map((pool) => pool.id).sort(compareCodeUnits)).toEqual(["luck", "wish"]);
     expect(pools.every((pool) => pool.maxUses === 1 && pool.recovery === "long")).toBe(true);
   });
 
@@ -88,8 +89,8 @@ describe("equipmentRestUsePools", () => {
         expect(pools, key).toEqual([]);
       } else {
         expect(pools, key).toHaveLength(expected.count);
-        if (expected.max != null) expect(pools[0]!.maxUses, key).toBe(expected.max);
-        if (expected.id != null) expect(pools[0]!.id, key).toBe(expected.id);
+        if (expected.max != null) expect(pools[0].maxUses, key).toBe(expected.max);
+        if (expected.id != null) expect(pools[0].id, key).toBe(expected.id);
       }
     }
   });
