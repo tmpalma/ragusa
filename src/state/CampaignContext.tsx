@@ -2,6 +2,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useReducer,
   useRef,
   useSyncExternalStore,
@@ -52,7 +53,9 @@ export function CampaignProvider({ children }: { children: ReactNode }) {
     isPlayPersistReady,
   );
   const membersRef = useRef(state.members);
-  membersRef.current = state.members;
+  useLayoutEffect(() => {
+    membersRef.current = state.members;
+  });
   const saveErrorToastShownRef = useRef(false);
 
   useEffect(() => {

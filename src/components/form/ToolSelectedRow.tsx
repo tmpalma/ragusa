@@ -2,7 +2,7 @@ import type { ToolId } from "../../data/toolStats";
 import { structuredDescPartsForTool } from "../../domain/toolGearDesc";
 import { useLocale } from "../../i18n/LocaleContext";
 import styles from "./Form.module.css";
-import { useToolName } from "./ToolsInput";
+import { useToolName } from "./useToolName";
 
 export function ToolSelectedRow({
   toolId,

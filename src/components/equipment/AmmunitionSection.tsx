@@ -8,7 +8,7 @@ import { useLocale } from "../../i18n/LocaleContext";
 import { useMeasurementSystem } from "../../platform/measurementSystem";
 import { useCharacter } from "../../state/CharacterContext";
 import { ConfirmRemoveButton } from "../confirm/ConfirmRemoveButton";
-import { sortComboboxOptionsByLabel } from "../form/Combobox";
+import { sortComboboxOptionsByLabel } from "../form/comboboxOptions";
 import formStyles from "../form/Form.module.css";
 import styles from "./Equipment.module.css";
 

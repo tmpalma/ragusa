@@ -1239,13 +1239,8 @@ export function applyFeatProficiencyPick(
     } else if (slotKind === "expertise") {
       if (!proficientSet.has(pick.id) || expertSet.has(pick.id)) return null;
     } else {
+      // proficiencyOrExpertise: any skill without expertise yet (new proficiency, or expertise on a proficient one).
       if (expertSet.has(pick.id)) return null;
-      if (proficientSet.has(pick.id) && expertSet.has(pick.id)) return null;
-      if (proficientSet.has(pick.id) || takenSkills.includes(pick.id)) {
-        // proficiencyOrExpertise: already proficient without expertise, or new proficiency
-      } else if (takenSkills.includes(pick.id)) {
-        return null;
-      }
     }
   } else if (takenTools.includes(pick.id)) {
     return null;

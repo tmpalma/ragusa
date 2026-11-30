@@ -31,7 +31,8 @@ import { ConfirmRemoveButton } from "../confirm/ConfirmRemoveButton";
 import { CollapsiblePane } from "../CollapsiblePane";
 import { ResourceCounter } from "../combat/ResourceCounter";
 import combatStyles from "../combat/Combat.module.css";
-import { Combobox, sortComboboxOptionsByLabel } from "../form/Combobox";
+import { Combobox } from "../form/Combobox";
+import { sortComboboxOptionsByLabel } from "../form/comboboxOptions";
 import formStyles from "../form/Form.module.css";
 import styles from "./Equipment.module.css";
 

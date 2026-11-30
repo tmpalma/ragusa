@@ -57,7 +57,9 @@ export function CastSpellDialog({
   );
 
   const [slotLevel, setSlotLevel] = useState(spellMinLevel);
-  const [slotPool, setSlotPool] = useState<CastSlotPool>("spell");
+  const [slotPool, setSlotPool] = useState<CastSlotPool>(() =>
+    defaultCastSlotPool(availability, spellMinLevel),
+  );
   const [freeCastSourceId, setFreeCastSourceId] = useState<string | null>(null);
   const [castAsRitual, setCastAsRitual] = useState(false);
 
@@ -80,10 +82,16 @@ export function CastSpellDialog({
     }
   }, [open, spellMinLevel, availability]);
 
-  useEffect(() => {
-    if (freeCastSourceId) return;
-    setSlotPool(defaultCastSlotPool(availability, slotLevel));
-  }, [availability, slotLevel, freeCastSourceId]);
+  // Re-pick the default slot pool when the slot level or availability changes (unless casting for free).
+  const [prevPoolInputs, setPrevPoolInputs] = useState({ availability, slotLevel, freeCastSourceId });
+  if (
+    prevPoolInputs.availability !== availability ||
+    prevPoolInputs.slotLevel !== slotLevel ||
+    prevPoolInputs.freeCastSourceId !== freeCastSourceId
+  ) {
+    setPrevPoolInputs({ availability, slotLevel, freeCastSourceId });
+    if (!freeCastSourceId) setSlotPool(defaultCastSlotPool(availability, slotLevel));
+  }
 
   useBackOverlay(open, onCancel);
 

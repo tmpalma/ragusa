@@ -2,7 +2,7 @@ import type { ToolId } from "../../data/toolStats";
 import { useLocale } from "../../i18n/LocaleContext";
 import { CappedPickList } from "./CappedPickList";
 import { ToolSelectedRow } from "./ToolSelectedRow";
-import { useToolName } from "./ToolsInput";
+import { useToolName } from "./useToolName";
 
 export function ToolCappedPickList({
   id,

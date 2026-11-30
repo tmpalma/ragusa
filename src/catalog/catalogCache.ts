@@ -60,7 +60,7 @@ export async function saveCatalogCache(payload: CatalogPayload): Promise<void> {
 }
 
 export async function readCatalogCache(): Promise<CatalogPayload | null> {
-  let raw: string | null = null;
+  let raw: string | null;
   if (Capacitor.isNativePlatform()) {
     const pref = await Preferences.get({ key: PREFERENCES_KEY });
     raw = pref.value ?? null;

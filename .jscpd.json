@@ -1,0 +1,9 @@
+{
+  "path": ["src"],
+  "format": ["typescript", "tsx", "css"],
+  "minTokens": 70,
+  "ignore": ["**/*.test.ts", "**/*.test.tsx"],
+  "reporters": ["console", "html"],
+  "output": "reports/jscpd",
+  "gitignore": true
+}

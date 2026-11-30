@@ -26,6 +26,7 @@ import {
 import { useLocale } from "../../i18n/LocaleContext";
 import { useCharacter } from "../../state/CharacterContext";
 import { Combobox } from "./Combobox";
+import { runningOffsets } from "./runningOffsets";
 import styles from "./Form.module.css";
 import { ToolCappedPickList } from "./ToolCappedPickList";
 
@@ -79,7 +80,7 @@ export function SubclassChoicesInput({ subclass }: { subclass: SubclassData }) {
   );
   const toolGrants = subclassToolGrants(subclass);
 
-  let skillOffset = 0;
+  const skillOffsets = runningOffsets(skillGrants.map((grant) => grant.count));
 
   return (
     <>
@@ -148,7 +149,7 @@ export function SubclassChoicesInput({ subclass }: { subclass: SubclassData }) {
         );
       })}
 
-      {skillGrants.map((grant) => {
+      {skillGrants.map((grant, grantIndex) => {
         const feature = subclass.features.find((entry) => entry.key === grant.featureKey);
         const featureLabel = feature
           ? tEntity(
@@ -158,8 +159,8 @@ export function SubclassChoicesInput({ subclass }: { subclass: SubclassData }) {
               feature.name,
             )
           : grant.featureKey;
+        const skillOffset = skillOffsets[grantIndex];
         const grantPicks = picks.slice(skillOffset, skillOffset + grant.count);
-        skillOffset += grant.count;
 
         return (
           <div key={grant.featureKey} className={styles.field}>
@@ -168,7 +169,7 @@ export function SubclassChoicesInput({ subclass }: { subclass: SubclassData }) {
               {skillGrants.length > 1 ? ` (${featureLabel})` : ""}
             </span>
             {grantPicks.map((pick, index) => {
-              const slotIndex = skillOffset - grant.count + index;
+              const slotIndex = skillOffset + index;
               return (
                 <Combobox
                   key={index}

@@ -23,11 +23,6 @@ import { MusicalInstrumentCappedPickList } from "./MusicalInstrumentCappedPickLi
 import { ToolCappedPickList } from "./ToolCappedPickList";
 import styles from "./Form.module.css";
 
-export function useToolName() {
-  const { t } = useLocale();
-  return (id: ToolId) => t(`rules.tool.${id}`);
-}
-
 function toolGrantGroupLabel(
   profile: ToolGrantLabelProfile,
   slotCount: number,

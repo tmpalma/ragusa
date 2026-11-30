@@ -8,7 +8,8 @@ import {
 } from "../../domain/spellSelection";
 import { useLocale } from "../../i18n/LocaleContext";
 import { CappedPickList } from "../form/CappedPickList";
-import { Combobox, sortComboboxOptionsByLabel } from "../form/Combobox";
+import { Combobox } from "../form/Combobox";
+import { sortComboboxOptionsByLabel } from "../form/comboboxOptions";
 import styles from "./Spells.module.css";
 
 function spellOptionLabel(

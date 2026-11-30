@@ -14,6 +14,7 @@ import { localizedSpellPickerLabel, ownedSpellKeysForCharacter } from "../../dom
 import { useLocale } from "../../i18n/LocaleContext";
 import { useCharacter } from "../../state/CharacterContext";
 import { Combobox } from "../form/Combobox";
+import { runningOffsets } from "../form/runningOffsets";
 import styles from "./Spells.module.css";
 
 const MAGIC_CONNOISSEUR_FEAT_KEY = "magic-connoisseur";
@@ -73,7 +74,9 @@ export function MagicConnoisseurSpellsSection({
   const grantEffects = featGrantSpellsEffects(MAGIC_CONNOISSEUR_FEAT_KEY);
   if (grantEffects.length === 0) return null;
 
-  let spellOffset = 0;
+  const spellOffsets = runningOffsets(
+    grantEffects.map((effect) => featSpellPickSlotCount(effect, PROFICIENCY_BONUS)),
+  );
 
   const featTitle = tEntity("catalog.feats", MAGIC_CONNOISSEUR_FEAT_KEY, "name", MAGIC_CONNOISSEUR_FEAT_KEY);
 
@@ -82,6 +85,7 @@ export function MagicConnoisseurSpellsSection({
       {embedded ? <p className={styles.groupLabel}>{featTitle}</p> : <h3>{featTitle}</h3>}
       {grantEffects.map((grantEffect, effectIndex) => {
         const spellSlots = featSpellPickSlotCount(grantEffect, PROFICIENCY_BONUS);
+        const spellOffset = spellOffsets[effectIndex];
         const pickLevel = grantEffect.spellLevel ?? 1;
         const spellOptions = featSpellPickOptionsForEffect(grantEffect, pickLevel, { activeFeatKeys });
         const block = (
@@ -111,7 +115,6 @@ export function MagicConnoisseurSpellsSection({
             })}
           </div>
         );
-        spellOffset += spellSlots;
         return block;
       })}
     </section>

@@ -57,6 +57,14 @@ function buildHomebrewData(
   };
 }
 
+function loadCampaignItems(binding: { email: string; campaignId: string }) {
+  const client = getLibraryClient();
+  return Promise.all([
+    client.listCampaigns(binding.email),
+    client.listHomebrewItems(binding.email, { campaignId: binding.campaignId }),
+  ]);
+}
+
 export function CampaignItemsSection() {
   const { t } = useLocale();
   const { system } = useMeasurementSystem();
@@ -72,30 +80,36 @@ export function CampaignItemsSection() {
   const rangeUnitLabel = system === "metric" ? t("app.campaign.items.rangeM") : t("app.campaign.items.rangeFt");
 
   const reload = useCallback(async () => {
-    if (!campaignBinding) {
-      setCampaigns([]);
-      setItems([]);
-      return;
-    }
-    const client = getLibraryClient();
-    const [campaignRows, itemRows] = await Promise.all([
-      client.listCampaigns(campaignBinding.email),
-      client.listHomebrewItems(campaignBinding.email, { campaignId: campaignBinding.campaignId }),
-    ]);
+    if (!campaignBinding) return;
+    const [campaignRows, itemRows] = await loadCampaignItems(campaignBinding);
     setCampaigns(campaignRows);
     setItems(itemRows);
   }, [campaignBinding]);
 
   useEffect(() => {
-    void reload();
-  }, [reload]);
+    if (!campaignBinding) return;
+    let ignore = false;
+    void loadCampaignItems(campaignBinding).then(([campaignRows, itemRows]) => {
+      if (ignore) return;
+      setCampaigns(campaignRows);
+      setItems(itemRows);
+    });
+    return () => {
+      ignore = true;
+    };
+  }, [campaignBinding]);
 
-  useEffect(() => {
-    if (!campaignBinding || editingId) return;
-    setForm((prev) =>
-      prev.campaignIds.length > 0 ? prev : { ...prev, campaignIds: [campaignBinding.campaignId] },
-    );
-  }, [campaignBinding, editingId]);
+  // Default a new item's campaigns to the open campaign.
+  const defaultCampaignId = campaignBinding && !editingId ? campaignBinding.campaignId : null;
+  const [prevDefaultCampaignId, setPrevDefaultCampaignId] = useState<string | null>(null);
+  if (defaultCampaignId !== prevDefaultCampaignId) {
+    setPrevDefaultCampaignId(defaultCampaignId);
+    if (defaultCampaignId) {
+      setForm((prev) =>
+        prev.campaignIds.length > 0 ? prev : { ...prev, campaignIds: [defaultCampaignId] },
+      );
+    }
+  }
 
   function resetForm(defaultCampaignIds: string[]) {
     setForm({ ...emptyForm, campaignIds: defaultCampaignIds });

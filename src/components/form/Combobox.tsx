@@ -1,24 +1,9 @@
 import type { ChangeEvent, ReactNode } from "react";
 import { useT } from "../../i18n/LocaleContext";
+import type { ComboboxOption } from "./comboboxOptions";
 import styles from "./Form.module.css";
 
-export interface ComboboxOption {
-  key: string;
-  label: string;
-  disabled?: boolean;
-  /** When set, the option is rendered inside an optgroup with this label. */
-  group?: string;
-}
-
-/** Stable sort for select options by visible label (locale-aware). */
-export function sortComboboxOptionsByLabel(
-  options: ComboboxOption[],
-  locale = "en",
-): ComboboxOption[] {
-  return [...options].sort((left, right) =>
-    left.label.localeCompare(right.label, locale, { sensitivity: "base" }),
-  );
-}
+export type { ComboboxOption } from "./comboboxOptions";
 
 interface ComboboxProps {
   id: string;

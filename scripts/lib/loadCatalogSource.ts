@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { AMMUNITION_STATS, AMMO_TYPES } from "../../catalog-source/ammunitionStats.data.js";
+import { AMMUNITION_STATS } from "../../catalog-source/ammunitionStats.data.js";
 import { ARMOR_STATS, WEAPON_STATS } from "../../catalog-source/equipmentStats.js";
 import { SPECIES_FEATURE_CATALOG } from "../../catalog-source/speciesFeatureCatalog.js";
 import { TOOL_STATS } from "../../catalog-source/toolStats.data.js";

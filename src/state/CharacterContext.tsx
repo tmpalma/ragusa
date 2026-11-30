@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useReducer,
   useRef,
@@ -63,9 +64,11 @@ export function CharacterProvider({ children }: { children: ReactNode }) {
     isPlayPersistReady,
   );
   const characterRef = useRef(character);
-  characterRef.current = character;
   const libraryCharacterRef = useRef(libraryCharacter);
-  libraryCharacterRef.current = libraryCharacter;
+  useLayoutEffect(() => {
+    characterRef.current = character;
+    libraryCharacterRef.current = libraryCharacter;
+  });
   const saveErrorToastShownRef = useRef(false);
 
   useEffect(() => {

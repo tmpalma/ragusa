@@ -4,6 +4,7 @@ import { markUsedCachedCatalogOnBoot } from "./bootState";
 import { readCatalogCache, saveCatalogCache } from "./catalogCache";
 import { fetchCatalogFromSupabase } from "./fetchCatalog";
 import { installCatalog } from "./installCatalog";
+import type { CatalogPayload } from "./types";
 
 function renderLoading(root: HTMLElement): void {
   root.innerHTML =
@@ -20,7 +21,7 @@ export async function bootApplication(): Promise<void> {
 
   renderLoading(rootEl);
 
-  let payload = null;
+  let payload: CatalogPayload | null;
   let fromCache = false;
 
   try {

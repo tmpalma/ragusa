@@ -1,6 +1,5 @@
 import { useMemo } from "react";
 import { CLASSES, findByKey } from "../../data";
-import type { SpellListMode } from "../../data/types";
 import type { SpellPickLimits } from "../../domain/spellSelection";
 import {
   allSpellbookKeys,
@@ -30,22 +29,8 @@ import type { Character, CharacterAction } from "../../state/characterState";
 import { SpellCappedPickList } from "./SpellCappedPickList";
 import { WizardSpellbookSection } from "./WizardSpellbookSection";
 import { WarlockPactSpellBlocks } from "./WarlockSpellSections";
+import { classSpellPickSectionHasContent } from "./classSpellPickSectionContent";
 import styles from "./Spells.module.css";
-
-export function classSpellPickSectionHasContent(
-  limits: SpellPickLimits,
-  summary: SpellcastingSummary | null,
-  listMode: SpellListMode | null,
-  hasSubclassSpellcasting: boolean,
-): boolean {
-  return (
-    summary != null &&
-    (listMode != null || hasSubclassSpellcasting) &&
-    (limits.cantripSlots > 0 ||
-      limits.spellSlots > 0 ||
-      (listMode === "spellbook" && limits.spellbookSlots > 0))
-  );
-}
 
 export interface ClassSpellPickSectionProps {
   character: Character;

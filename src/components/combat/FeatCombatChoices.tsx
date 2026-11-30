@@ -23,13 +23,6 @@ function formatDamageTypeLabel(damageType: string, t: ReturnType<typeof useLocal
   return damageType.charAt(0).toUpperCase() + damageType.slice(1);
 }
 
-export function featHasCombatChoices(featKey: string): boolean {
-  return (
-    FEAT_COMBAT_DAMAGE_TYPE_PICK_KEYS.has(featKey) ||
-    FEAT_COMBAT_WEAPON_MASTERY_PICK_KEYS.has(featKey)
-  );
-}
-
 export function FeatCombatChoices({ featKey }: FeatCombatChoicesProps) {
   const { character, derived, dispatch } = useCharacter();
   const { t, tEntity, tGlossary } = useLocale();

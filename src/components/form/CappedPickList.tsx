@@ -57,7 +57,7 @@ function shouldHideComboboxLabel(groupLabel: string, comboboxLabel: string): boo
   if (group === combo) return true;
   if (group.startsWith(combo)) return true;
 
-  const tokens = group.replace(/[()\/—–-]/g, " ").split(/\s+/).filter(Boolean);
+  const tokens = group.replace(/[()/—–-]/g, " ").split(/\s+/).filter(Boolean);
   for (const token of tokens) {
     if (token === combo) return true;
     if (token === `${combo}s`) return true;

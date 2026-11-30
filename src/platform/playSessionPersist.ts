@@ -6,7 +6,7 @@ let persistReady = false;
 const readyListeners = new Set<() => void>();
 
 function emitReady(): void {
-  for (const listener of readyListeners) readyListeners.has(listener) && listener();
+  for (const listener of readyListeners) if (readyListeners.has(listener)) listener();
 }
 
 export function suspendPlayPersist(): void {

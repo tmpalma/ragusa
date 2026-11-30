@@ -129,9 +129,11 @@ export function AppShell() {
 
   useBackOverlay(drawerOpen, closeDrawer);
 
-  useEffect(() => {
-    closeDrawer();
-  }, [location.pathname, closeDrawer]);
+  const [prevPathname, setPrevPathname] = useState(location.pathname);
+  if (location.pathname !== prevPathname) {
+    setPrevPathname(location.pathname);
+    setDrawerOpen(false);
+  }
 
   useEffect(() => {
     if (!drawerOpen) return;

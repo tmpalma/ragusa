@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { overviewHitPointsDisplay } from "../../domain/hitPoints";
 import { NumericStepper } from "../form/NumericStepper";
 import { useLocale } from "../../i18n/LocaleContext";
@@ -48,17 +48,17 @@ export function HitPointsBlock({
   const [pendingMaxBonus, setPendingMaxBonus] = useState(0);
   const [pendingGrant, setPendingGrant] = useState(0);
 
-  useEffect(() => {
-    if (!tempActive) {
-      setPendingGrant(0);
-    }
-  }, [tempActive]);
-
-  useEffect(() => {
-    if (!maxBonusActive) {
-      setPendingMaxBonus(0);
-    }
-  }, [maxBonusActive]);
+  // Clear pending inputs when the temp HP / max HP bonus effect ends.
+  const [prevTempActive, setPrevTempActive] = useState(tempActive);
+  if (tempActive !== prevTempActive) {
+    setPrevTempActive(tempActive);
+    if (!tempActive) setPendingGrant(0);
+  }
+  const [prevMaxBonusActive, setPrevMaxBonusActive] = useState(maxBonusActive);
+  if (maxBonusActive !== prevMaxBonusActive) {
+    setPrevMaxBonusActive(maxBonusActive);
+    if (!maxBonusActive) setPendingMaxBonus(0);
+  }
 
   function applyPendingMaxBonus() {
     if (pendingMaxBonus <= 0) return;

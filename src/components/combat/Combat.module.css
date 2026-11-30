@@ -42,7 +42,8 @@
   gap: 0.75rem;
 }
 
-.combatHeaderStats .statLabel {
+.combatHeaderStats .statLabel,
+.sessionResourcesRow .statLabel {
   font-size: 1.05rem;
   opacity: 1;
 }

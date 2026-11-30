@@ -76,7 +76,7 @@ export function mergeAttunedKeysIntoAdventuringGear(
 }
 
 const ARTISAN_DESC_LINE =
-  /^\-\s*\*\*(Ability|Utilize|Craft):?\.\*\*\s*(.+)$/i;
+  /^-\s*\*\*(Ability|Utilize|Craft):?\.\*\*\s*(.+)$/i;
 
 export function parseStructuredGearDesc(desc: string): StructuredGearDescParts {
   const parts: StructuredGearDescParts = {};

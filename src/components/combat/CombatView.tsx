@@ -873,7 +873,7 @@ function CombatSessionPane({ variant }: { variant: CombatSessionVariant }) {
           defaultOpen
           title={<span className={styles.sectionCaption}>{t("combat.sessionResources")}</span>}
         >
-          <div className={styles.statRow}>
+          <div className={`${styles.statRow} ${styles.sessionResourcesRow}`}>
             {hitDicePools.map((pool) => (
               <ResourceCounter
                 key={pool.die}

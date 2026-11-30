@@ -19,7 +19,6 @@ import type {
   BackgroundData,
   ClassData,
   FeatData,
-  ConditionData,
   SpeciesData,
   SpellData,
   WeaponData,

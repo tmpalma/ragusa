@@ -20,6 +20,7 @@ import { localizedSpellPickerLabel, ownedSpellKeysForCharacter } from "../../dom
 import { useLocale } from "../../i18n/LocaleContext";
 import { useCharacter } from "../../state/CharacterContext";
 import { Combobox } from "./Combobox";
+import { runningOffsets } from "./runningOffsets";
 import styles from "./Form.module.css";
 import { PROFICIENCY_BONUS } from "../../domain/proficiency";
 
@@ -144,8 +145,10 @@ export function FeatSpellChoices({
   if (grantEffects.length === 0) return null;
   if (FEAT_SPELLS_TAB_PICK_KEYS.has(featKey)) return null;
 
-  let cantripOffset = 0;
-  let spellOffset = 0;
+  const cantripOffsets = runningOffsets(grantEffects.map((effect) => featCantripPickSlotCount(effect)));
+  const spellOffsets = runningOffsets(
+    grantEffects.map((effect) => featSpellPickSlotCount(effect, proficiencyBonus)),
+  );
 
   return (
     <div className={styles.field}>
@@ -162,6 +165,8 @@ export function FeatSpellChoices({
       {grantEffects.map((grantEffect, effectIndex) => {
         const cantripSlots = featCantripPickSlotCount(grantEffect);
         const spellSlots = featSpellPickSlotCount(grantEffect, proficiencyBonus);
+        const cantripOffset = cantripOffsets[effectIndex];
+        const spellOffset = spellOffsets[effectIndex];
         const pickLevel = grantEffect.spellLevel ?? 1;
         const spellOptions = featSpellPickOptionsForEffect(grantEffect, pickLevel, { activeFeatKeys });
         const cantripOptions =
@@ -250,8 +255,6 @@ export function FeatSpellChoices({
           </>
         );
 
-        cantripOffset += cantripSlots;
-        spellOffset += spellSlots;
         return <div key={effectIndex}>{block}</div>;
       })}
     </div>

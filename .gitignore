@@ -42,3 +42,6 @@ android/build/
 android/captures/
 *.jks
 keystore.properties
+
+# Static analysis reports (npm run dup)
+reports/

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type SyntheticEvent } from "react";
+import { useMemo, useState, type SyntheticEvent } from "react";
 import { CLASSES, findByKey } from "../../data";
 import type { ClassData } from "../../data/types";
 import {
@@ -143,9 +143,12 @@ function LevelBlockContent({ block }: { block: LevelBlockInfo }) {
 
   const [prereqError, setPrereqError] = useState<MulticlassActionResult | null>(null);
 
-  useEffect(() => {
+  const prereqScope = `${block.classKey ?? ""}:${block.characterLevel}`;
+  const [prevPrereqScope, setPrevPrereqScope] = useState(prereqScope);
+  if (prereqScope !== prevPrereqScope) {
+    setPrevPrereqScope(prereqScope);
     setPrereqError(null);
-  }, [block.classKey, block.characterLevel]);
+  }
 
   const classOptions = CLASSES.map((c) => ({
     key: c.key,
@@ -368,9 +371,11 @@ function ExperienceTracker({
   const { t } = useLocale();
   const [xpDraft, setXpDraft] = useState(String(character.experiencePoints));
 
-  useEffect(() => {
+  const [prevExperiencePoints, setPrevExperiencePoints] = useState(character.experiencePoints);
+  if (character.experiencePoints !== prevExperiencePoints) {
+    setPrevExperiencePoints(character.experiencePoints);
     setXpDraft(String(character.experiencePoints));
-  }, [character.experiencePoints]);
+  }
 
   const nextThreshold = xpThresholdForNextLevel(character.level);
   const remaining = xpRemainingForNextLevel(character.level, character.experiencePoints);
@@ -446,9 +451,11 @@ export function ClassSection() {
     () => new Set([character.level]),
   );
 
-  useEffect(() => {
+  const [prevLevel, setPrevLevel] = useState(character.level);
+  if (character.level !== prevLevel) {
+    setPrevLevel(character.level);
     setOpenLevels(new Set([character.level]));
-  }, [character.level]);
+  }
 
   const handleLevelToggle = (characterLevel: number, nextOpen: boolean) => {
     setOpenLevels((current) => {

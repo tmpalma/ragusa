@@ -63,7 +63,8 @@ import { SpellCappedPickList } from "./SpellCappedPickList";
 import { SpellCastControl } from "./SpellCastControl";
 import { CollapsiblePane } from "../CollapsiblePane";
 import { FeatSpellcastingSection } from "./FeatSpellcastingSection";
-import { ClassSpellPickSection, classSpellPickSectionHasContent } from "./ClassSpellPickSection";
+import { ClassSpellPickSection } from "./ClassSpellPickSection";
+import { classSpellPickSectionHasContent } from "./classSpellPickSectionContent";
 import { SpellcastingStatsSection } from "./SpellcastingStatsSection";
 import { WizardSpellbookSection } from "./WizardSpellbookSection";
 import { ConcentrationSection } from "./ConcentrationSection";
@@ -274,7 +275,10 @@ export function SpellsView() {
   const primarySubclassKey = character.classKey
     ? subclassKeyForClass(character, character.classKey)
     : null;
-  const subclassData = findSubclass(character.classKey, primarySubclassKey);
+  const subclassData = useMemo(
+    () => findSubclass(character.classKey, primarySubclassKey),
+    [character.classKey, primarySubclassKey],
+  );
   const hasSubclassSpellcasting = grantSpellcastingEffect(subclassData, character.level) != null;
 
   const singleClassLimits = useMemo(
