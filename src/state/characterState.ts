@@ -1,5 +1,4 @@
 import { CLASSES, findByKey, SPECIES, SUBCLASSES, AMMUNITION_STATS, ARMOR, WEAPONS, type AmmoType } from "../data";
-import { SKILLS } from "../data/skills";
 import type { ToolId } from "../data/toolStats";
 import type { AbilityId, ClassFeatureSpellPickSet, ItemCost, LanguageId, SkillId } from "../data/types";
 import {
@@ -80,18 +79,11 @@ import {
   isValidFeatWeaponMasteryPick,
 } from "../domain/classFeatures";
 import {
-  applySpeciesSkillPick,
   buildSpeciesFeatureUseTrackers,
   collectSpeciesFeatureContributions,
-  initialSpeciesSkillPicks,
   humanVersatileFeatCount,
-  isValidSpeciesCantripChoice,
   retainValidSpeciesSkillPicks,
-  resolveSpeciesCantripChoice,
-  speciesCantripChoiceDefault,
-  speciesCantripChoiceListClassKey,
   speciesSkillPickCount,
-  speciesToolPickCount,
 } from "../domain/speciesFeatures";
 import {
   applyClassSkillPick,
@@ -315,6 +307,8 @@ export interface CharacterArmor {
 export type { CurrencyDenomination } from "../data/types";
 import type { CurrencyDenomination } from "../data/types";
 import { reduceLifecycleActions } from "./reducers/lifecycle";
+import { reduceSpeciesActions } from "./reducers/species";
+import { reduceBackgroundActions } from "./reducers/background";
 
 export interface Currency {
   pp: number;
@@ -962,7 +956,7 @@ function takenSkillsForClassRetain(state: Character): SkillId[] {
   return otherProficientSkillIds(state, { classPicks: true });
 }
 
-function takenSkillsForBackgroundPicks(state: Character, slotIndex: number): SkillId[] {
+export function takenSkillsForBackgroundPicks(state: Character, slotIndex: number): SkillId[] {
   return collectTakenSkills(
     otherProficientSkillIds(state, { backgroundSkillPicks: true }),
     state.backgroundSkillPicks,
@@ -970,7 +964,7 @@ function takenSkillsForBackgroundPicks(state: Character, slotIndex: number): Ski
   );
 }
 
-function takenSkillsForSpeciesPicks(state: Character, slotIndex: number): SkillId[] {
+export function takenSkillsForSpeciesPicks(state: Character, slotIndex: number): SkillId[] {
   return collectTakenSkills(otherProficientSkillIds(state, { speciesPicks: true }), state.speciesSkillPicks, slotIndex);
 }
 
@@ -1021,7 +1015,7 @@ function takenExpertSkillsForExpertisePicks(state: Character, slotIndex: number)
   return taken;
 }
 
-function backgroundDataFor(character: Pick<Character, "backgroundKey" | "customBackgroundName" | "backgroundSkillPicks">) {
+export function backgroundDataFor(character: Pick<Character, "backgroundKey" | "customBackgroundName" | "backgroundSkillPicks">) {
   return resolveBackgroundData(character);
 }
 
@@ -1029,7 +1023,7 @@ function classDataFor(key: string | null) {
   return findByKey(CLASSES, key);
 }
 
-function allFeatProficiencyPickValues(state: Character): (FeatProficiencyPick | null)[] {
+export function allFeatProficiencyPickValues(state: Character): (FeatProficiencyPick | null)[] {
   return allFeatProficiencyPicksForCharacter(state);
 }
 
@@ -1044,7 +1038,7 @@ function featExpertisePicksForState(state: Character): (SkillId | null)[] {
   ];
 }
 
-function mergedProficientToolsFor(
+export function mergedProficientToolsFor(
   backgroundToolPicks: readonly (ToolId | null)[],
   classToolPicks: readonly (ToolId | null)[],
   featProficiencyPicks: readonly (FeatProficiencyPick | null)[],
@@ -1122,7 +1116,7 @@ function mergedProficientToolsForCharacter(state: Character): ToolId[] {
   );
 }
 
-function otherTakenToolsInSource(
+export function otherTakenToolsInSource(
   picks: readonly (ToolId | null)[],
   slotIndex: number,
   featProficiencyPicks: readonly (FeatProficiencyPick | null)[],
@@ -1137,7 +1131,7 @@ function otherTakenToolsInSource(
   return taken;
 }
 
-function retainBackgroundToolPicksForBackground(
+export function retainBackgroundToolPicksForBackground(
   state: Character,
   backgroundKey: string | null,
 ): (ToolId | null)[] {
@@ -1166,7 +1160,7 @@ function retainBackgroundToolPicksForBackground(
   return retainValidToolPicks(state.backgroundToolPicks, count, backgroundToolOptions(background), taken);
 }
 
-function retainClassToolPicksForClass(
+export function retainClassToolPicksForClass(
   state: Character,
   classKey: string | null,
 ): (ToolId | null)[] {
@@ -1199,7 +1193,7 @@ function withAbilityScoreMethod(state: Character): Character {
   return withPointBuyScores(withClassStandardArray(state));
 }
 
-function suggestedFeatKey(
+export function suggestedFeatKey(
   character: Pick<Character, "backgroundKey" | "customBackgroundName" | "backgroundSkillPicks">,
 ): string | null {
   return resolveBackgroundData(character)?.featKey ?? null;
@@ -1502,7 +1496,7 @@ function pruneFeatSpellUses(state: Character): Record<string, number> {
   return changed ? next : state.featSpellUses;
 }
 
-function withValidLanguagePicks(state: Character): Character {
+export function withValidLanguagePicks(state: Character): Character {
   const languagePicks = retainValidLanguagePicks(state);
   return languagePicks === state.languagePicks ? state : { ...state, languagePicks };
 }
@@ -1622,7 +1616,7 @@ function withSyncedWeaponMasteryPicks(
   };
 }
 
-function humanVersatileFeatState(
+export function humanVersatileFeatState(
   speciesKey: string | null,
   previousSpeciesKey: string | null,
   previousExtraFeats: string[],
@@ -1644,7 +1638,7 @@ function abilityScoresBeforeFeats(state: Character): Record<AbilityId, number> {
   return abilityScoresAfterIncreases(state.abilityScores, state.abilityScoreIncreases);
 }
 
-function derivedAbilityModifiers(state: Character): Record<AbilityId, number> {
+export function derivedAbilityModifiers(state: Character): Record<AbilityId, number> {
   const scoresBeforeFeats = abilityScoresBeforeFeats(state);
   const contributions = collectFeatContributions(
     activeFeatKeys(state),
@@ -2175,11 +2169,11 @@ function withDeathSavesClearedWhenHealed(
   return { ...state, ...cleared };
 }
 
-function speciesDataFor(state: Character) {
+export function speciesDataFor(state: Character) {
   return findByKey(SPECIES, state.speciesKey);
 }
 
-function speciesContributionsFor(state: Character) {
+export function speciesContributionsFor(state: Character) {
   return collectSpeciesFeatureContributions(
     speciesDataFor(state),
     state.speciesLineageKey,
@@ -2188,7 +2182,7 @@ function speciesContributionsFor(state: Character) {
   );
 }
 
-function retainSpeciesSkillPicksForSpecies(
+export function retainSpeciesSkillPicksForSpecies(
   state: Character,
   speciesKey: string | null,
   lineageKey: string | null,
@@ -2205,7 +2199,7 @@ function retainSpeciesSkillPicksForSpecies(
   );
 }
 
-function clearSpeciesFields(): Pick<
+export function clearSpeciesFields(): Pick<
   Character,
   | "speciesLineageKey"
   | "speciesSpellcastingAbility"
@@ -2266,7 +2260,7 @@ function withClampedSpeciesFeatureUses(state: Character): Character {
   return { ...state, speciesFeatureUses: nextUses };
 }
 
-function clampClassFeatureUses(value: number, max: number): number {
+export function clampClassFeatureUses(value: number, max: number): number {
   return Math.min(Math.max(value, 0), max);
 }
 
@@ -2390,7 +2384,7 @@ function retainExpertiseForProficiencies(
   return retainValidExpertiseSkillPicks(state.expertiseSkillPicks, count, proficientSkills);
 }
 
-function withMergedSkills(
+export function withMergedSkills(
   state: Character,
   patch: Partial<
     Pick<
@@ -2518,7 +2512,7 @@ function withMergedSkills(
   };
 }
 
-function withUpdatedSkills(
+export function withUpdatedSkills(
   state: Character,
   patch: Partial<
     Pick<
@@ -2547,204 +2541,11 @@ function withUpdatedSkills(
 
 function reduceCharacter(state: Character, action: CharacterAction, tableRules: TableRules): Character {
   const sliced =
-    reduceLifecycleActions(state, action, tableRules);
+    reduceLifecycleActions(state, action, tableRules) ??
+    reduceSpeciesActions(state, action, tableRules) ??
+    reduceBackgroundActions(state, action, tableRules);
   if (sliced) return sliced;
   switch (action.type) {
-    case "SET_SPECIES": {
-      const contributions = collectSpeciesFeatureContributions(
-        findByKey(SPECIES, action.key),
-        null,
-        state.level,
-        {},
-      );
-      const speciesSkillPicks = initialSpeciesSkillPicks(speciesSkillPickCount(contributions));
-      const speciesToolPicks = initialToolPicks(speciesToolPickCount(contributions));
-      const versatileFeat = humanVersatileFeatState(
-        action.key,
-        state.speciesKey,
-        state.extraFeats,
-        state.extraFeatChoices,
-      );
-      return withMergedSkills(
-        {
-          ...state,
-          speciesKey: action.key,
-          ...clearSpeciesFields(),
-          speciesSkillPicks,
-          speciesToolPicks,
-          ...versatileFeat,
-        },
-        { speciesSkillPicks, speciesToolPicks },
-      );
-    }
-    case "SET_SPECIES_LINEAGE": {
-      const speciesSkillPicks = retainSpeciesSkillPicksForSpecies(state, state.speciesKey, action.key);
-      return withMergedSkills(
-        {
-          ...state,
-          speciesLineageKey: action.key,
-          speciesFeatureUses: {},
-          speciesFeatureChoices: {},
-          speciesCantripSwapAvailable: {},
-          speciesSkillPicks,
-        },
-        { speciesSkillPicks },
-      );
-    }
-    case "SET_SPECIES_SPELLCASTING_ABILITY":
-      return { ...state, speciesSpellcastingAbility: action.ability };
-    case "SET_SPECIES_SIZE":
-      return { ...state, speciesSize: action.size };
-    case "SET_SPECIES_FEATURE_CHOICE": {
-      const speciesData = speciesDataFor(state);
-      const listClassKey = speciesCantripChoiceListClassKey(
-        speciesData,
-        state.speciesLineageKey,
-        action.choiceKey,
-      );
-      if (!listClassKey) return state;
-      const defaultSpellKey = speciesCantripChoiceDefault(
-        speciesData,
-        state.speciesLineageKey,
-        action.choiceKey,
-      );
-      if (!defaultSpellKey) return state;
-      const effectiveCurrent = resolveSpeciesCantripChoice(
-        state.speciesFeatureChoices,
-        action.choiceKey,
-        defaultSpellKey,
-      );
-      const speciesFeatureChoices = { ...state.speciesFeatureChoices };
-      let speciesCantripSwapAvailable = state.speciesCantripSwapAvailable;
-      if (action.spellKey == null) {
-        if (action.choiceKey in speciesFeatureChoices && !speciesCantripSwapAvailable[action.choiceKey]) {
-          return state;
-        }
-        delete speciesFeatureChoices[action.choiceKey];
-      } else if (isValidSpeciesCantripChoice(listClassKey, action.spellKey)) {
-        if (action.spellKey !== effectiveCurrent && !speciesCantripSwapAvailable[action.choiceKey]) {
-          return state;
-        }
-        speciesFeatureChoices[action.choiceKey] = action.spellKey;
-        if (action.spellKey !== effectiveCurrent) {
-          speciesCantripSwapAvailable = {
-            ...speciesCantripSwapAvailable,
-            [action.choiceKey]: false,
-          };
-        }
-      } else {
-        return state;
-      }
-      return { ...state, speciesFeatureChoices, speciesCantripSwapAvailable };
-    }
-    case "SET_SPECIES_SKILL_PICK": {
-      const contributions = speciesContributionsFor(state);
-      const count = speciesSkillPickCount(contributions);
-      if (action.index < 0 || action.index >= count) return state;
-      const speciesSkillPicks = applySpeciesSkillPick(
-        state.speciesSkillPicks.length === count
-          ? state.speciesSkillPicks
-          : initialSpeciesSkillPicks(count),
-        action.index,
-        action.skill,
-        contributions.skillPickOptions,
-        takenSkillsForSpeciesPicks(state, action.index),
-      );
-      if (!speciesSkillPicks) return state;
-      return withUpdatedSkills(state, { speciesSkillPicks });
-    }
-    case "SET_SPECIES_TOOL_PICK": {
-      const contributions = speciesContributionsFor(state);
-      const count = speciesToolPickCount(contributions);
-      if (action.index < 0 || action.index >= count) return state;
-      const takenTools = mergedProficientToolsFor(
-        state.backgroundToolPicks,
-        state.classToolPicks,
-        allFeatProficiencyPicksForCharacter(state),
-        state.speciesToolPicks,
-      );
-      const speciesToolPicks = applyToolPick(
-        state.speciesToolPicks.length === count ? state.speciesToolPicks : initialToolPicks(count),
-        action.index,
-        action.tool,
-        ALL_TOOL_OPTIONS,
-        takenTools,
-      );
-      if (!speciesToolPicks) return state;
-      return withUpdatedSkills(state, { speciesToolPicks });
-    }
-    case "SET_SPECIES_FEATURE_USES": {
-      const speciesData = speciesDataFor(state);
-      if (!speciesData) return state;
-      const trackers = buildSpeciesFeatureUseTrackers(
-        speciesData,
-        state.speciesLineageKey,
-        state.level,
-        derivedAbilityModifiers(state),
-      );
-      const tracker = trackers.find((entry) => entry.featureKey === action.featureKey);
-      if (!tracker) return state;
-      const value = clampClassFeatureUses(Math.round(action.value), tracker.maxUses);
-      if (value === tracker.maxUses) {
-        if (!(action.featureKey in state.speciesFeatureUses)) return state;
-        const { [action.featureKey]: _removed, ...rest } = state.speciesFeatureUses;
-        return { ...state, speciesFeatureUses: rest };
-      }
-      if (state.speciesFeatureUses[action.featureKey] === value) return state;
-      return {
-        ...state,
-        speciesFeatureUses: { ...state.speciesFeatureUses, [action.featureKey]: value },
-      };
-    }
-    case "SET_BACKGROUND": {
-      const selectingCustom = isCustomBackground(action.key);
-      const backgroundSkillPicks =
-        selectingCustom && state.backgroundSkillPicks.length !== 2 ? [null, null] : state.backgroundSkillPicks;
-      const nextBackground = {
-        backgroundKey: action.key,
-        backgroundSkillPicks,
-        customBackgroundName: state.customBackgroundName,
-      };
-      const backgroundChanging = action.key !== state.backgroundKey;
-      const stateForTools = backgroundChanging
-        ? { ...state, ...nextBackground, backgroundToolsTouched: false }
-        : { ...state, ...nextBackground };
-      const backgroundToolPicks = retainBackgroundToolPicksForBackground(stateForTools, action.key);
-      const classToolPicks = retainClassToolPicksForClass(
-        { ...stateForTools, backgroundToolPicks },
-        state.classKey,
-      );
-      const patch = {
-        backgroundKey: action.key,
-        backgroundSkillPicks,
-        backgroundToolPicks,
-        classToolPicks,
-      };
-      const toolExtra = backgroundChanging ? { backgroundToolsTouched: false } : {};
-      if (state.featTouched) return withValidLanguagePicks(withUpdatedSkills(state, patch, { extra: toolExtra }));
-      const featKey = suggestedFeatKey(nextBackground);
-      if (state.featKey === featKey) return withValidLanguagePicks(withUpdatedSkills(state, patch, { extra: toolExtra }));
-      const featChoices = initialFeatChoicesForFeat(featKey, proficiencyBonusForLevel(state.level));
-      return withValidLanguagePicks(
-        withUpdatedSkills(state, { ...patch, featChoices }, { extra: { featKey, featChoices, ...toolExtra } }),
-      );
-    }
-    case "SET_CUSTOM_BACKGROUND_NAME":
-      return { ...state, customBackgroundName: action.value };
-    case "SET_BACKGROUND_SKILL_PICK": {
-      if (!isCustomBackground(state.backgroundKey)) return state;
-      if (action.index < 0 || action.index >= 2) return state;
-      const allSkillIds = SKILLS.map((skill) => skill.id);
-      const backgroundSkillPicks = applyClassSkillPick(
-        state.backgroundSkillPicks.length === 2 ? state.backgroundSkillPicks : [null, null],
-        action.index,
-        action.skill,
-        allSkillIds,
-        takenSkillsForBackgroundPicks(state, action.index),
-      );
-      if (!backgroundSkillPicks) return state;
-      return withUpdatedSkills(state, { backgroundSkillPicks });
-    }
     case "SET_FEAT": {
       if (state.featKey === action.key && state.featTouched) return state;
       const featChoices = initialFeatChoicesForFeat(action.key, proficiencyBonusForLevel(state.level));
@@ -3546,30 +3347,6 @@ function reduceCharacter(state: Character, action: CharacterAction, tableRules: 
       if (!nextPicks) return state;
       const classFeatureSkillPicks = { ...state.classFeatureSkillPicks, [action.featureKey]: nextPicks };
       return withMergedSkills(state, { classFeatureSkillPicks });
-    }
-    case "SET_BACKGROUND_TOOL_PICK": {
-      const background = backgroundDataFor(state);
-      const count = backgroundToolSlotCount(background);
-      if (action.index < 0 || action.index >= count) return state;
-      const takenTools = otherTakenToolsInSource(
-        state.backgroundToolPicks,
-        action.index,
-        allFeatProficiencyPickValues(state),
-      );
-      const backgroundOptions = isCustomBackground(state.backgroundKey)
-        ? ALL_TOOL_OPTIONS
-        : backgroundToolOptions(background);
-      const backgroundToolPicks = applyToolPick(
-        state.backgroundToolPicks.length === count
-          ? state.backgroundToolPicks
-          : initialToolPicks(count),
-        action.index,
-        action.tool,
-        backgroundOptions,
-        takenTools,
-      );
-      if (!backgroundToolPicks) return state;
-      return withUpdatedSkills(state, { backgroundToolPicks }, { extra: { backgroundToolsTouched: true } });
     }
     case "SET_CLASS_TOOL_PICK": {
       const classData = classDataFor(state.classKey);
