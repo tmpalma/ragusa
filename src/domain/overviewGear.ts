@@ -47,68 +47,65 @@ function weaponLine(entry: CharacterWeapon, names: OverviewGearNameFns): string 
   return `${name}${qty}`;
 }
 
+function armorLines(character: Character, names: OverviewGearNameFns): string[] {
+  return character.armor
+    .filter((entry) => findByKey(ARMOR, entry.key))
+    .map((entry) => gearVariantName(names.armorName(entry.key), entry.variantKey, names));
+}
+
+function adventuringGearLines(character: Character, names: OverviewGearNameFns): string[] {
+  return character.adventuringGear.map((entry) => {
+    const label = names.gearPickName(entry.key);
+    return entry.quantity > 1 ? `${label} ×${entry.quantity}` : label;
+  });
+}
+
+/** Attuned magic items not already listed as carried adventuring gear. */
+function attunedItemLines(character: Character, names: OverviewGearNameFns): string[] {
+  const carriedGearKeys = new Set(character.adventuringGear.map((entry) => entry.key));
+  return character.attunedMagicItemKeys
+    .filter((key) => !carriedGearKeys.has(key) && findByKey(MAGIC_ITEMS, key))
+    .map((key) => names.magicItemName(key));
+}
+
+function artificerCreatedItemLines(character: Character, names: OverviewGearNameFns): string[] {
+  return listArtificerCreatedItemKeys(character).map(
+    (key) =>
+      names.artificerCreatedItemName?.(key) ??
+      artificerCreatedItemLabel(key, {
+        magicItemName: names.magicItemName,
+        variantName: (variantKey) => findGenericVariant(variantKey)?.name ?? variantKey,
+        planName: (planKey) => planKey,
+      }),
+  );
+}
+
+function ammunitionLines(character: Character, names: OverviewGearNameFns): string[] {
+  const plain = AMMO_TYPES.map((type) => ({ type, remaining: ammunitionRemaining(character.ammunitionRemaining, type) }))
+    .filter(({ remaining }) => remaining > 0)
+    .map(({ type, remaining }) => `${names.ammoTypeName(type)} ×${remaining}`);
+  const magicStacks = (character as CharacterWithMagicAmmo).magicAmmunition ?? [];
+  const magic = magicStacks
+    .filter((stack) => stack.remaining > 0)
+    .map((stack) => {
+      const label = names.magicAmmoName ? names.magicAmmoName(stack.variantKey, stack.ammoType) : stack.variantKey;
+      return `${label} ×${stack.remaining}`;
+    });
+  return [...plain, ...magic];
+}
+
 /** Flat owned-gear labels for the Overview tab, in stable display order. */
 export function overviewGearLines(character: Character, names: OverviewGearNameFns): string[] {
-  const lines: string[] = [];
-
-  for (const entry of character.weapons) {
-    const line = weaponLine(entry, names);
-    if (line) lines.push(line);
-  }
-
-  for (const entry of character.armor) {
-    const armor = findByKey(ARMOR, entry.key);
-    if (!armor) continue;
-    const name = gearVariantName(names.armorName(entry.key), entry.variantKey, names);
-    lines.push(name);
-  }
-
-  const carriedGearKeys = new Set<string>();
-  for (const entry of character.adventuringGear) {
-    carriedGearKeys.add(entry.key);
-    const label = names.gearPickName(entry.key);
-    lines.push(entry.quantity > 1 ? `${label} ×${entry.quantity}` : label);
-  }
-
-  for (const key of character.attunedMagicItemKeys) {
-    if (carriedGearKeys.has(key)) continue;
-    const item = findByKey(MAGIC_ITEMS, key);
-    if (item) lines.push(names.magicItemName(key));
-  }
-
-  for (const key of listArtificerCreatedItemKeys(character)) {
-    lines.push(
-      names.artificerCreatedItemName?.(key) ??
-        artificerCreatedItemLabel(key, {
-          magicItemName: names.magicItemName,
-          variantName: (variantKey) =>
-            findGenericVariant(variantKey)?.name ?? variantKey,
-          planName: (planKey) => planKey,
-        }),
-    );
-  }
-
-  for (const item of character.inventoryItems) {
-    lines.push(item.name);
-  }
-
-  for (const type of AMMO_TYPES) {
-    const remaining = ammunitionRemaining(character.ammunitionRemaining, type);
-    if (remaining > 0) {
-      lines.push(`${names.ammoTypeName(type)} ×${remaining}`);
-    }
-  }
-
-  const magicStacks = (character as CharacterWithMagicAmmo).magicAmmunition;
-  if (magicStacks?.length) {
-    for (const stack of magicStacks) {
-      if (stack.remaining <= 0) continue;
-      const label = names.magicAmmoName
-        ? names.magicAmmoName(stack.variantKey, stack.ammoType)
-        : stack.variantKey;
-      lines.push(`${label} ×${stack.remaining}`);
-    }
-  }
-
-  return lines;
+  const weaponLines = character.weapons
+    .map((entry) => weaponLine(entry, names))
+    .filter((line): line is string => Boolean(line));
+  return [
+    ...weaponLines,
+    ...armorLines(character, names),
+    ...adventuringGearLines(character, names),
+    ...attunedItemLines(character, names),
+    ...artificerCreatedItemLines(character, names),
+    ...character.inventoryItems.map((item) => item.name),
+    ...ammunitionLines(character, names),
+  ];
 }

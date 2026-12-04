@@ -7,6 +7,7 @@ import { availableCompanions } from "../companions";
 import { buildCastConfirmResult, buildCastSpellAvailabilityInputFromCharacter } from "../castSpell";
 import { EMPTY_FEAT_CHOICES } from "../featEffects";
 import { computeDerivedStats } from "../deriveCharacter";
+import { withSyncedTrackedCreatures } from "../trackedCreatures";
 import {
   FIND_FAMILIAR_SOURCE_KEY,
   FIND_STEED_SOURCE_KEY,
@@ -195,6 +196,32 @@ describe("tracked creatures integration", () => {
     const instance = rested.trackedCreatures.find((row) => row.sourceKey === STEEL_DEFENDER_SOURCE_KEY);
     expect(instance?.currentHitPoints).toBeNull();
     expect(instance?.featureUses.repair).toBe(3);
+  });
+
+  it("sync clamps companion feature uses above max, refills missing ones and keeps the summoned flag", () => {
+    let artificer = characterReducer(INITIAL_CHARACTER, { type: "SET_CLASS", key: "artificer" });
+    artificer = levelUp(artificer, 2);
+    artificer = characterReducer(artificer, { type: "SET_SUBCLASS", key: "battle-smith" });
+    artificer = characterReducer(artificer, {
+      type: "SET_TRACKED_CREATURE_SUMMONED",
+      id: STEEL_DEFENDER_SOURCE_KEY,
+      summoned: true,
+    });
+    const withUses = (featureUses: Record<string, number>) => ({
+      ...artificer,
+      trackedCreatures: artificer.trackedCreatures.map((row) =>
+        row.sourceKey === STEEL_DEFENDER_SOURCE_KEY ? { ...row, featureUses } : row,
+      ),
+    });
+    const defender = (character: typeof artificer) =>
+      withSyncedTrackedCreatures(character).trackedCreatures.find((row) => row.sourceKey === STEEL_DEFENDER_SOURCE_KEY);
+
+    expect(defender(withUses({ repair: 99 }))?.featureUses).toEqual({ repair: 3 });
+    expect(defender(withUses({}))?.featureUses).toEqual({ repair: 3 });
+    expect(defender(withUses({ repair: 1 }))?.featureUses).toEqual({ repair: 1 });
+    expect(defender(withUses({ repair: 1 }))?.summoned).toBe(true);
+    const unchanged = withUses({ repair: 2 });
+    expect(withSyncedTrackedCreatures(unchanged)).toBe(unchanged);
   });
 
   it("excludes companion templates from wild shape", () => {

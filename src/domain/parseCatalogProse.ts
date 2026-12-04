@@ -7,47 +7,42 @@ export type ProseBlock =
   | { type: "paragraph"; inlines: ProseInline[] }
   | { type: "list"; items: ProseInline[][] };
 
+function isEmphasisMarkerAt(text: string, index: number): boolean {
+  return text.startsWith("**", index) || (text[index] === "*" && text[index + 1] !== "*");
+}
+
+/** A closed `**strong**` or `*em*` run starting at `index`, or null when none is closed. */
+function parseDelimitedAt(text: string, index: number): { inline: ProseInline; next: number } | null {
+  const strong = text.startsWith("**", index);
+  if (!strong && !isEmphasisMarkerAt(text, index)) return null;
+  const marker = strong ? "**" : "*";
+  const end = text.indexOf(marker, index + marker.length);
+  if (end === -1) return null;
+  const inlines = parseInlines(text.slice(index + marker.length, end));
+  return { inline: { type: strong ? "strong" : "em", inlines }, next: end + marker.length };
+}
+
+function plainTextEnd(text: string, index: number): number {
+  let end = index;
+  while (end < text.length && !isEmphasisMarkerAt(text, end)) end += 1;
+  // An unclosed marker is kept as a one-character text run.
+  return end > index ? end : index + 1;
+}
+
 export function parseInlines(text: string): ProseInline[] {
   const result: ProseInline[] = [];
   let index = 0;
-
   while (index < text.length) {
-    if (text.startsWith("**", index)) {
-      const end = text.indexOf("**", index + 2);
-      if (end !== -1) {
-        const inner = text.slice(index + 2, end);
-        result.push({ type: "strong", inlines: parseInlines(inner) });
-        index = end + 2;
-        continue;
-      }
+    const delimited = parseDelimitedAt(text, index);
+    if (delimited) {
+      result.push(delimited.inline);
+      index = delimited.next;
+      continue;
     }
-
-    if (text[index] === "*" && text[index + 1] !== "*") {
-      const end = text.indexOf("*", index + 1);
-      if (end !== -1) {
-        const inner = text.slice(index + 1, end);
-        result.push({ type: "em", inlines: parseInlines(inner) });
-        index = end + 1;
-        continue;
-      }
-    }
-
-    let end = index;
-    while (end < text.length) {
-      if (text.startsWith("**", end)) break;
-      if (text[end] === "*" && text[end + 1] !== "*") break;
-      end += 1;
-    }
-
-    if (end > index) {
-      result.push({ type: "text", text: text.slice(index, end) });
-      index = end;
-    } else {
-      result.push({ type: "text", text: text[index] });
-      index += 1;
-    }
+    const end = plainTextEnd(text, index);
+    result.push({ type: "text", text: text.slice(index, end) });
+    index = end;
   }
-
   return result;
 }
 

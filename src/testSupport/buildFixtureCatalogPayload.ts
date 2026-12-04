@@ -84,48 +84,34 @@ function addString(
   rows.push({ entity_type: entityType, entity_key: entityKey, field, locale: "en", text });
 }
 
+function addNameStrings(
+  rows: CatalogStringRow[],
+  entityType: string,
+  entities: readonly { key: string; name: string }[],
+) {
+  for (const entity of entities) {
+    addString(rows, entityType, entity.key, "name", entity.name);
+  }
+}
+
 function englishCatalogStrings(payload: Omit<CatalogPayload, "catalogStrings">): CatalogStringRow[] {
   const rows: CatalogStringRow[] = [];
-  for (const species of payload.species) {
-    addString(rows, "species", species.key, "name", species.name);
-  }
-  for (const cls of payload.classes) {
-    addString(rows, "classes", cls.key, "name", cls.name);
-  }
-  for (const background of payload.backgrounds) {
-    addString(rows, "backgrounds", background.key, "name", background.name);
-  }
-  for (const feat of payload.feats) {
-    addString(rows, "feats", feat.key, "name", feat.name);
-  }
+  addNameStrings(rows, "species", payload.species);
+  addNameStrings(rows, "classes", payload.classes);
+  addNameStrings(rows, "backgrounds", payload.backgrounds);
+  addNameStrings(rows, "feats", payload.feats);
   for (const variant of payload.genericVariants ?? []) {
     addString(rows, "genericVariants", variant.key, "name", variant.name);
     addString(rows, "genericVariants", variant.key, "desc", variant.desc);
-    if (variant.namePrefix !== undefined) {
-      addString(rows, "genericVariants", variant.key, "namePrefix", variant.namePrefix);
-    }
-    if (variant.nameSuffix !== undefined) {
-      addString(rows, "genericVariants", variant.key, "nameSuffix", variant.nameSuffix);
-    }
+    addString(rows, "genericVariants", variant.key, "namePrefix", variant.namePrefix);
+    addString(rows, "genericVariants", variant.key, "nameSuffix", variant.nameSuffix);
   }
-  for (const weapon of payload.weapons) {
-    addString(rows, "weapons", weapon.key, "name", weapon.name);
-  }
-  for (const armor of payload.armor) {
-    addString(rows, "armor", armor.key, "name", armor.name);
-  }
-  for (const alignment of payload.alignments) {
-    addString(rows, "alignments", alignment.key, "name", alignment.name);
-  }
-  for (const deity of payload.deities) {
-    addString(rows, "deities", deity.key, "name", deity.name);
-  }
-  for (const beast of payload.beasts) {
-    addString(rows, "beasts", beast.key, "name", beast.name);
-  }
-  for (const condition of payload.conditions) {
-    addString(rows, "conditions", condition.key, "name", condition.name);
-  }
+  addNameStrings(rows, "weapons", payload.weapons);
+  addNameStrings(rows, "armor", payload.armor);
+  addNameStrings(rows, "alignments", payload.alignments);
+  addNameStrings(rows, "deities", payload.deities);
+  addNameStrings(rows, "beasts", payload.beasts);
+  addNameStrings(rows, "conditions", payload.conditions);
   for (const mastery of Object.keys(WEAPON_MASTERY_DESCRIPTIONS) as WeaponMasteryProperty[]) {
     addString(rows, "glossary", "weaponMasteryDesc", mastery, WEAPON_MASTERY_DESCRIPTIONS[mastery]);
   }

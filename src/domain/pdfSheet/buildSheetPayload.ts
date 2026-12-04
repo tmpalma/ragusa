@@ -191,6 +191,46 @@ function weaponAttacks(
     .filter((row): row is { name: string; bonus: string; damage: string } => row !== null);
 }
 
+function armorEquipmentLines(
+  character: Character,
+  t: MarkdownTranslateFn,
+  entityName: EntityNameFn,
+  tEntity?: EntityNameTranslate,
+): string[] {
+  return character.armor.flatMap((armorEntry) => {
+    const armor = findByKey(ARMOR, armorEntry.key);
+    if (!armor) return [];
+    const name = composeVariantGearName(
+      catalogName(entityName, "catalog.armor", armor.key, armor.name),
+      armorEntry.variantKey,
+      tEntity,
+    );
+    return [armorEntry.worn ? `${name} (${t("equipment.worn")})` : name];
+  });
+}
+
+function adventuringGearLabel(key: string, entityName: EntityNameFn): string {
+  const resolved = resolveEquipmentPick(key);
+  const fallbackName = resolved?.item.name ?? key;
+  if (resolved?.kind === "homebrew") return fallbackName;
+  const catalogNamespace = resolved?.kind === "magic" ? "catalog.magicItems" : "catalog.adventuringGear";
+  return catalogName(entityName, catalogNamespace, key, fallbackName);
+}
+
+function inventoryItemLine(item: Character["inventoryItems"][number], t: MarkdownTranslateFn): string {
+  const weight = item.weightLb > 0 ? ` (${item.weightLb} ${t("equipment.poundsAbbr")})` : "";
+  return `${item.name}${weight}`;
+}
+
+function attunedMagicItemLines(character: Character, entityName: EntityNameFn): string[] {
+  const carriedGearKeys = new Set(character.adventuringGear.map((entry) => entry.key));
+  return character.attunedMagicItemKeys.flatMap((key) => {
+    if (carriedGearKeys.has(key)) return [];
+    const item = findByKey(MAGIC_ITEMS, key);
+    return item ? [catalogName(entityName, "catalog.magicItems", item.key, item.name)] : [];
+  });
+}
+
 function equipmentLines(
   character: Character,
   derived: DerivedStats,
@@ -198,53 +238,18 @@ function equipmentLines(
   entityName: EntityNameFn,
   tEntity?: EntityNameTranslate,
 ): string[] {
-  const lines: string[] = [];
-
-  for (const armorEntry of character.armor) {
-    const armor = findByKey(ARMOR, armorEntry.key);
-    if (!armor) continue;
-    const name = composeVariantGearName(
-      catalogName(entityName, "catalog.armor", armor.key, armor.name),
-      armorEntry.variantKey,
-      tEntity,
-    );
-    lines.push(armorEntry.worn ? `${name} (${t("equipment.worn")})` : name);
-  }
-
-  const carriedGearKeys = new Set<string>();
-  for (const entry of character.adventuringGear) {
-    carriedGearKeys.add(entry.key);
-    const resolved = resolveEquipmentPick(entry.key);
-    const fallbackName = resolved?.item.name ?? entry.key;
-    const catalogNamespace = resolved?.kind === "magic" ? "catalog.magicItems" : "catalog.adventuringGear";
-    const label =
-      resolved?.kind === "homebrew"
-        ? fallbackName
-        : catalogName(entityName, catalogNamespace, entry.key, fallbackName);
-    lines.push(entry.quantity > 1 ? `${label} ×${entry.quantity}` : label);
-  }
-
-  for (const item of character.inventoryItems) {
-    const weight =
-      item.weightLb > 0 ? ` (${item.weightLb} ${t("equipment.poundsAbbr")})` : "";
-    lines.push(`${item.name}${weight}`);
-  }
-
-  for (const key of character.attunedMagicItemKeys) {
-    if (carriedGearKeys.has(key)) continue;
-    const item = findByKey(MAGIC_ITEMS, key);
-    if (item) {
-      lines.push(catalogName(entityName, "catalog.magicItems", item.key, item.name));
-    }
-  }
-
+  const lines = [
+    ...armorEquipmentLines(character, t, entityName, tEntity),
+    ...character.adventuringGear.map((entry) => {
+      const label = adventuringGearLabel(entry.key, entityName);
+      return entry.quantity > 1 ? `${label} ×${entry.quantity}` : label;
+    }),
+    ...character.inventoryItems.map((item) => inventoryItemLine(item, t)),
+    ...attunedMagicItemLines(character, entityName),
+  ];
   if (lines.length === 0 && derived.carrying.currentLb > 0) {
-    lines.push(
-      t("equipment.carried") +
-        `: ${derived.carrying.currentLb} ${t("equipment.poundsAbbr")}`,
-    );
+    lines.push(t("equipment.carried") + `: ${derived.carrying.currentLb} ${t("equipment.poundsAbbr")}`);
   }
-
   return lines;
 }
 

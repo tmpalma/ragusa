@@ -63,6 +63,49 @@ export function companionSummonRequirementsMet(
   return true;
 }
 
+/** Missing feature-use counters start at max; stored counters above a lowered max are clamped. */
+function clampedFeatureUses(
+  featureUses: Record<string, number>,
+  expectedUses: Record<string, number>,
+): Record<string, number> {
+  let next = featureUses;
+  for (const [useKey, max] of Object.entries(expectedUses)) {
+    const current = next[useKey];
+    if (current == null || current > max) next = { ...next, [useKey]: max };
+  }
+  return next;
+}
+
+function syncCompanionInstance(
+  source: NonNullable<ReturnType<CreatureSourceRegistry["get"]>>,
+  previous: TrackedCreatureInstance | undefined,
+  ctx: CreatureSourceContext,
+  registry: CreatureSourceRegistry,
+  sourceKey: string,
+): TrackedCreatureInstance {
+  const defaults = source.defaultInstanceFields(ctx);
+  const instance: TrackedCreatureInstance = previous
+    ? { ...previous, category: source.category, summoned: previous.summoned ?? defaults.summoned ?? false }
+    : createDefaultCompanionInstance(registry, ctx, sourceKey);
+
+  const statBlock = source.resolveStatBlock(ctx, instance);
+  if (statBlock) {
+    const previousMax = previous
+      ? (source.resolveStatBlock(ctx, previous)?.maxHitPoints ?? statBlock.maxHitPoints)
+      : statBlock.maxHitPoints;
+    instance.currentHitPoints = clampCreatureHpWhenMaxChanges(
+      previousMax,
+      statBlock.maxHitPoints,
+      instance.currentHitPoints,
+    );
+  }
+  instance.featureUses = clampedFeatureUses(
+    instance.featureUses,
+    defaultFeatureUsesForSource(registry, ctx, sourceKey),
+  );
+  return instance;
+}
+
 export function syncTrackedCreatures(
   character: Character,
   ctx: CreatureSourceContext,
@@ -72,46 +115,11 @@ export function syncTrackedCreatures(
   const existingBySource = new Map(
     character.trackedCreatures.filter(isCompanionInstance).map((row) => [row.sourceKey, row]),
   );
-
-  const next: TrackedCreatureInstance[] = [];
-  for (const sourceKey of availableSourceKeys) {
+  const next = availableSourceKeys.flatMap((sourceKey) => {
     const source = registry.get(sourceKey);
-    if (!source || source.category !== "companion") continue;
-
-    const previous = existingBySource.get(sourceKey);
-    const defaults = source.defaultInstanceFields(ctx);
-    const instance: TrackedCreatureInstance = previous
-      ? {
-          ...previous,
-          category: source.category,
-          summoned: previous.summoned ?? defaults.summoned ?? false,
-        }
-      : createDefaultCompanionInstance(registry, ctx, sourceKey);
-
-    const statBlock = source.resolveStatBlock(ctx, instance);
-    if (statBlock) {
-      const previousMax =
-        previous != null
-          ? (source.resolveStatBlock(ctx, previous)?.maxHitPoints ?? statBlock.maxHitPoints)
-          : statBlock.maxHitPoints;
-      instance.currentHitPoints = clampCreatureHpWhenMaxChanges(
-        previousMax,
-        statBlock.maxHitPoints,
-        instance.currentHitPoints,
-      );
-    }
-
-    const expectedUses = defaultFeatureUsesForSource(registry, ctx, sourceKey);
-    for (const [useKey, max] of Object.entries(expectedUses)) {
-      if (instance.featureUses[useKey] == null) instance.featureUses = { ...instance.featureUses, [useKey]: max };
-      else if (instance.featureUses[useKey] > max) {
-        instance.featureUses = { ...instance.featureUses, [useKey]: max };
-      }
-    }
-
-    next.push(instance);
-  }
-
+    if (source?.category !== "companion") return [];
+    return [syncCompanionInstance(source, existingBySource.get(sourceKey), ctx, registry, sourceKey)];
+  });
   const passthrough = character.trackedCreatures.filter((row) => !isCompanionInstance(row));
   return [...next, ...passthrough];
 }

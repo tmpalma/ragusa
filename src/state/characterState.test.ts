@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { ClassData } from "../data/types";
 import { CLASSES, GENERIC_VARIANTS, WEAPONS, findByKey } from "../data";
 import { CUSTOM_BACKGROUND_KEY } from "../domain/background";
 import { computeDerivedStats } from "../domain/deriveCharacter";
@@ -1645,60 +1646,69 @@ describe("characterReducer level up", () => {
     expect(state.cantripPicks).toEqual(picks.slice(0, 3));
   });
 
-  it("keeps spell picks across 5→6 level-up for every list mode", () => {
-    const cases: {
-      classKey: string;
-      leveledSpell: string;
-      cantrips: string[];
-      spellbook?: boolean;
-    }[] = [
-      { classKey: "bard", leveledSpell: "cure-wounds", cantrips: ["vicious-mockery"] },
-      { classKey: "cleric", leveledSpell: "cure-wounds", cantrips: ["guidance"] },
-      { classKey: "druid", leveledSpell: "cure-wounds", cantrips: ["druidcraft"] },
-      { classKey: "sorcerer", leveledSpell: "burning-hands", cantrips: ["fire-bolt"] },
-      { classKey: "warlock", leveledSpell: "armor-of-agathys", cantrips: ["eldritch-blast"] },
-      { classKey: "paladin", leveledSpell: "bless", cantrips: [] },
-      { classKey: "wizard", leveledSpell: "burning-hands", cantrips: ["fire-bolt"], spellbook: true },
-    ];
+  interface LevelSixPickCase {
+    classKey: string;
+    leveledSpell: string;
+    cantrips: string[];
+    spellbook?: boolean;
+  }
 
-    for (const { classKey, leveledSpell, cantrips, spellbook } of cases) {
-      for (const omitLevel6Slot of [false, true] as const) {
-        const classData = findByKey(CLASSES, classKey)!;
-        const savedLevel6SlotRow = classData.spellSlots?.byCharacterLevel[6];
-        if (omitLevel6Slot && savedLevel6SlotRow !== undefined) {
-          delete classData.spellSlots!.byCharacterLevel[6];
-        }
-        try {
-          let state = characterReducer(INITIAL_CHARACTER, { type: "SET_CLASS", key: classKey });
-          while (state.level < 5) {
-            state = characterReducer(state, { type: "LEVEL_UP" });
-          }
-          state = {
-            ...state,
-            cantripPicks: [...cantrips],
-            spellPicks: [leveledSpell],
-            ...(spellbook ? { spellbookPicks: [leveledSpell] } : {}),
-          };
-          state = characterReducer(state, { type: "LEVEL_UP" });
-          expect(state.level).toBe(6);
-          expect(state.cantripPicks).toEqual(cantrips);
-          expect(state.spellPicks).toEqual([leveledSpell]);
-          if (spellbook) {
-            expect(state.spellbookPicks).toEqual([leveledSpell]);
-          }
-          if (spellbook) {
-            expect(spellbookListKeys(classData, 6, null)).toContain(leveledSpell);
-          } else {
-            expect(preparedSpellPickOptions(classKey, 6)).toContain(leveledSpell);
-          }
-        } finally {
-          if (omitLevel6Slot && savedLevel6SlotRow !== undefined) {
-            classData.spellSlots!.byCharacterLevel[6] = savedLevel6SlotRow;
-          }
-        }
-      }
+  const LEVEL_SIX_PICK_CASES: LevelSixPickCase[] = [
+    { classKey: "bard", leveledSpell: "cure-wounds", cantrips: ["vicious-mockery"] },
+    { classKey: "cleric", leveledSpell: "cure-wounds", cantrips: ["guidance"] },
+    { classKey: "druid", leveledSpell: "cure-wounds", cantrips: ["druidcraft"] },
+    { classKey: "sorcerer", leveledSpell: "burning-hands", cantrips: ["fire-bolt"] },
+    { classKey: "warlock", leveledSpell: "armor-of-agathys", cantrips: ["eldritch-blast"] },
+    { classKey: "paladin", leveledSpell: "bless", cantrips: [] },
+    { classKey: "wizard", leveledSpell: "burning-hands", cantrips: ["fire-bolt"], spellbook: true },
+  ];
+
+  /** Runs `body` with the class's level-6 spell slot row removed, restoring it afterwards. */
+  function withoutLevelSixSlotRow(classData: ClassData, body: () => void): void {
+    const savedRow = classData.spellSlots?.byCharacterLevel[6];
+    if (savedRow === undefined) return body();
+    delete classData.spellSlots!.byCharacterLevel[6];
+    try {
+      body();
+    } finally {
+      classData.spellSlots!.byCharacterLevel[6] = savedRow;
     }
+  }
+
+  function expectPicksSurviveLevelSix({ classKey, leveledSpell, cantrips, spellbook }: LevelSixPickCase): void {
+    const classData = findByKey(CLASSES, classKey)!;
+    let state = characterReducer(INITIAL_CHARACTER, { type: "SET_CLASS", key: classKey });
+    while (state.level < 5) {
+      state = characterReducer(state, { type: "LEVEL_UP" });
+    }
+    state = {
+      ...state,
+      cantripPicks: [...cantrips],
+      spellPicks: [leveledSpell],
+      ...(spellbook ? { spellbookPicks: [leveledSpell] } : {}),
+    };
+    state = characterReducer(state, { type: "LEVEL_UP" });
+    expect(state.level).toBe(6);
+    expect(state.cantripPicks).toEqual(cantrips);
+    expect(state.spellPicks).toEqual([leveledSpell]);
+    if (spellbook) {
+      expect(state.spellbookPicks).toEqual([leveledSpell]);
+      expect(spellbookListKeys(classData, 6, null)).toContain(leveledSpell);
+    } else {
+      expect(preparedSpellPickOptions(classKey, 6)).toContain(leveledSpell);
+    }
+  }
+
+  it.each(LEVEL_SIX_PICK_CASES)("keeps $classKey spell picks across 5→6 level-up", (pickCase) => {
+    expectPicksSurviveLevelSix(pickCase);
   });
+
+  it.each(LEVEL_SIX_PICK_CASES)(
+    "keeps $classKey spell picks across 5→6 level-up without a level-6 slot row",
+    (pickCase) => {
+      withoutLevelSixSlotRow(findByKey(CLASSES, pickCase.classKey)!, () => expectPicksSurviveLevelSix(pickCase));
+    },
+  );
 
   it("increments level through level 6 and caps there", () => {
     let state = characterReducer(INITIAL_CHARACTER, { type: "SET_CLASS", key: "fighter" });
