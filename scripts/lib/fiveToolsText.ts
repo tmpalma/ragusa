@@ -12,6 +12,41 @@ export function renderFiveToolsTags(text: string): string {
   });
 }
 
+function flattenListNode(items: unknown[]): string {
+  return items
+    .map((item) => flattenFiveToolsEntries(item))
+    .filter(Boolean)
+    .map((line) => `- ${line.replace(/\n\n/g, "\n  ")}`)
+    .join("\n");
+}
+
+function flattenTableRow(row: unknown): string {
+  return Array.isArray(row) ? row.map((cell) => flattenFiveToolsEntries(cell)).join(" | ") : flattenFiveToolsEntries(row);
+}
+
+function flattenTableNode(node: Record<string, unknown>): string {
+  const caption = typeof node.caption === "string" ? renderFiveToolsTags(node.caption) : "";
+  const labels = Array.isArray(node.colLabels)
+    ? node.colLabels.map((label) => flattenFiveToolsEntries(label)).join(" | ")
+    : "";
+  const rows = Array.isArray(node.rows) ? node.rows.map(flattenTableRow).filter(Boolean) : [];
+  return [caption, labels, ...rows].filter(Boolean).join("\n");
+}
+
+/** A named entry renders as `**Name.** body`; either part may be missing. */
+function flattenNamedNode(node: Record<string, unknown>): string {
+  const name = typeof node.name === "string" ? renderFiveToolsTags(node.name) : "";
+  const inner = flattenFiveToolsEntries(node.entries ?? node.entry ?? node.items);
+  if (name && inner) return `**${name}.** ${inner}`;
+  return inner || name;
+}
+
+function flattenNode(node: Record<string, unknown>): string {
+  if (node.type === "list" && Array.isArray(node.items)) return flattenListNode(node.items);
+  if (node.type === "table") return flattenTableNode(node);
+  return flattenNamedNode(node);
+}
+
 export function flattenFiveToolsEntries(entries: unknown): string {
   if (entries == null) return "";
   if (typeof entries === "string") return renderFiveToolsTags(entries).trim();
@@ -20,36 +55,7 @@ export function flattenFiveToolsEntries(entries: unknown): string {
     return entries.map((entry) => flattenFiveToolsEntries(entry)).filter(Boolean).join("\n\n");
   }
   if (typeof entries !== "object") return "";
-  const node = entries as Record<string, unknown>;
-  const type = typeof node.type === "string" ? node.type : "";
-
-  if (type === "list" && Array.isArray(node.items)) {
-    return node.items
-      .map((item) => flattenFiveToolsEntries(item))
-      .filter(Boolean)
-      .map((line) => `- ${line.replace(/\n\n/g, "\n  ")}`)
-      .join("\n");
-  }
-
-  if (type === "table") {
-    const caption = typeof node.caption === "string" ? renderFiveToolsTags(node.caption) : "";
-    const labels = Array.isArray(node.colLabels)
-      ? node.colLabels.map((label) => flattenFiveToolsEntries(label)).join(" | ")
-      : "";
-    const rows = Array.isArray(node.rows)
-      ? node.rows
-          .map((row) => (Array.isArray(row) ? row.map((cell) => flattenFiveToolsEntries(cell)).join(" | ") : flattenFiveToolsEntries(row)))
-          .filter(Boolean)
-      : [];
-    return [caption, labels, ...rows].filter(Boolean).join("\n");
-  }
-
-  const name = typeof node.name === "string" ? renderFiveToolsTags(node.name) : "";
-  const inner = flattenFiveToolsEntries(node.entries ?? node.entry ?? node.items);
-  if (name && inner) return `**${name}.** ${inner}`;
-  if (inner) return inner;
-  if (name) return name;
-  return "";
+  return flattenNode(entries as Record<string, unknown>);
 }
 
 export function slugifyItemName(name: string): string {

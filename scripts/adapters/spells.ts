@@ -60,36 +60,27 @@ export function transformSpell(raw: RawSpell): SpellData {
   };
 }
 
+const SPELL_LEVEL_BUCKETS = ["cantrips", "level1", "level2", "level3"] as const;
+
+function emptyClassSpellList(): ClassSpellList {
+  return { cantrips: [], level1: [], level2: [], level3: [] };
+}
+
 export function buildClassSpellLists(rawSpells: RawSpell[]): Record<string, ClassSpellList> {
   const lists: Record<string, ClassSpellList> = {};
 
   for (const raw of rawSpells) {
     const spellKey = stripKeyPrefix(raw.key);
+    const bucket = SPELL_LEVEL_BUCKETS[raw.level];
     for (const cls of raw.classes) {
-      const classKey = classKeyFromOpen5e(cls.key);
-      if (!lists[classKey]) {
-        lists[classKey] = { cantrips: [], level1: [], level2: [], level3: [] };
-      }
-      if (raw.level === 0 && !lists[classKey].cantrips.includes(spellKey)) {
-        lists[classKey].cantrips.push(spellKey);
-      }
-      if (raw.level === 1 && !lists[classKey].level1.includes(spellKey)) {
-        lists[classKey].level1.push(spellKey);
-      }
-      if (raw.level === 2 && !lists[classKey].level2.includes(spellKey)) {
-        lists[classKey].level2.push(spellKey);
-      }
-      if (raw.level === 3 && !lists[classKey].level3!.includes(spellKey)) {
-        lists[classKey].level3!.push(spellKey);
-      }
+      const list = (lists[classKeyFromOpen5e(cls.key)] ??= emptyClassSpellList());
+      const keys = bucket ? list[bucket] : undefined;
+      if (keys && !keys.includes(spellKey)) keys.push(spellKey);
     }
   }
 
   for (const list of Object.values(lists)) {
-    list.cantrips.sort((a, b) => a.localeCompare(b));
-    list.level1.sort((a, b) => a.localeCompare(b));
-    list.level2.sort((a, b) => a.localeCompare(b));
-    list.level3?.sort((a, b) => a.localeCompare(b));
+    for (const bucket of SPELL_LEVEL_BUCKETS) list[bucket]?.sort((a, b) => a.localeCompare(b));
   }
 
   lists.artificer = {
@@ -106,10 +97,8 @@ function mergeClassSpellListAdditions(
   lists: Record<string, ClassSpellList>,
 ): Record<string, ClassSpellList> {
   for (const [classKey, additions] of Object.entries(XPHB_CLASS_SPELL_LIST_ADDITIONS)) {
-    if (!lists[classKey]) {
-      lists[classKey] = { cantrips: [], level1: [], level2: [], level3: [] };
-    }
-    for (const bucket of ["cantrips", "level1", "level2", "level3"] as const) {
+    lists[classKey] ??= emptyClassSpellList();
+    for (const bucket of SPELL_LEVEL_BUCKETS) {
       const keys = additions[bucket];
       if (!keys) continue;
       for (const key of keys) {
