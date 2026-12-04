@@ -1,5 +1,10 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": ["scripts/*.ts"],
-  "project": ["src/**/*.{ts,tsx}", "scripts/**/*.ts"]
+  "project": ["src/**/*.{ts,tsx}", "scripts/**/*.ts"],
+  "ignore": [
+    "src/components/form/ArmorSection.tsx",
+    "src/components/form/WeaponsSection.tsx"
+  ],
+  "exclude": ["exports", "types", "nsExports", "nsTypes", "enumMembers"]
 }

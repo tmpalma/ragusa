@@ -36,3 +36,9 @@ Before finishing:
 2. Confirm port 5173 (or whichever port you used) is no longer in use.
 
 This applies even when verification is inconclusive or browser automation is unavailable.
+
+## Verification and git
+
+Before finishing a task, run **`npm run check`** (typecheck, Vitest, ESLint, Knip). The repo **pre-commit** hook runs the same command on `git commit`; do not use `--no-verify` or `--no-gpg-sign` to bypass it—fix failures and retry.
+
+Create **commits** and **pushes** only when the user explicitly asks. Do not push unless they request it.
