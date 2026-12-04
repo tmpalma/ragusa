@@ -1,5 +1,5 @@
 import { CLASS_SPELL_LISTS, CLASSES, SPELLS, findByKey } from "../data";
-import type { AbilityId, ActionTiming, ClassData, ClassSpellList, SpellData, SpellProgression, SubclassData } from "../data/types";
+import type { AbilityId, ActionTiming, ClassData, ClassFeatureData, ClassSpellList, SpellData, SpellProgression, SubclassData } from "../data/types";
 import {
   featGrantSpellsEffects,
   type FeatChoices,
@@ -9,6 +9,7 @@ import {
   featSpellPickSlotCount,
   magicInitiateFeatKeyFromActive,
   resolveFeatSpellcastingAbility,
+  type GrantSpellsEffect,
 } from "./featGrantSpells";
 import { proficiencyBonusForLevel } from "./proficiency";
 import { extraCantripSlotsFromClassFeatureChoices } from "./classFeatures/featureChoices";
@@ -207,62 +208,45 @@ export function characterOwnedSpellKeys(input: {
   featChoicesFor: (featKey: string) => FeatChoices;
   spellSlots?: Record<number, number>;
 }): Set<string> {
-  const owned = new Set<string>();
+  const { character } = input;
+  return new Set([
+    ...unionCantripPicks(character),
+    ...pickedSpellKeysAcrossClasses(character, input.classLevels),
+    ...allSpellbookKeys({
+      spellbookPicks: character.spellbookPicks,
+      spellbookExtraPicks: character.spellbookExtraPicks,
+      subclassSpellbookPicks: character.subclassSpellbookPicks,
+    }),
+    ...(character.alwaysPreparedSpellPicks ?? []),
+    ...grantedSpellKeysAcrossClasses(input),
+  ]);
+}
 
-  for (const key of unionCantripPicks(input.character)) {
-    owned.add(key);
-  }
+function pickedSpellKeysAcrossClasses(character: Character, classLevels: ResolvedClassLevel[]): string[] {
+  if (!isMulticlassCharacter(character)) return character.spellPicks;
+  return [
+    ...allPerClassSpellPicks(character, classLevels),
+    ...classLevels.flatMap(({ classKey }) => spellbookPicksForClass(character, classKey)),
+  ];
+}
 
-  if (isMulticlassCharacter(input.character)) {
-    for (const key of allPerClassSpellPicks(input.character, input.classLevels)) {
-      owned.add(key);
-    }
-    for (const { classKey } of input.classLevels) {
-      for (const key of spellbookPicksForClass(input.character, classKey)) {
-        owned.add(key);
-      }
-    }
-  } else {
-    for (const key of input.character.spellPicks) {
-      owned.add(key);
-    }
-  }
-
-  for (const key of allSpellbookKeys({
-    spellbookPicks: input.character.spellbookPicks,
-    spellbookExtraPicks: input.character.spellbookExtraPicks,
-    subclassSpellbookPicks: input.character.subclassSpellbookPicks,
-  })) {
-    owned.add(key);
-  }
-
-  for (const key of input.character.alwaysPreparedSpellPicks ?? []) {
-    owned.add(key);
-  }
-
-  const grantedSeen = new Set<string>();
-  for (const { classKey, classLevel } of input.classLevels) {
-    const subclassKey = subclassKeyForClass(input.character, classKey);
-    for (const entry of buildAllGrantedSpells({
+function grantedSpellKeysAcrossClasses(input: Parameters<typeof characterOwnedSpellKeys>[0]): string[] {
+  const { character } = input;
+  return input.classLevels.flatMap(({ classKey, classLevel }) =>
+    buildAllGrantedSpells({
       speciesCantrips: input.speciesCantrips,
       speciesPreparedSpells: input.speciesPreparedSpells,
       classKey,
-      subclassKey,
-      subclassFeatureChoices: input.character.subclassFeatureChoices,
-      classFeatureOptionPicks: input.character.classFeatureOptionPicks,
-      classFeatureSpellPicks: input.character.classFeatureSpellPicks,
+      subclassKey: subclassKeyForClass(character, classKey),
+      subclassFeatureChoices: character.subclassFeatureChoices,
+      classFeatureOptionPicks: character.classFeatureOptionPicks,
+      classFeatureSpellPicks: character.classFeatureSpellPicks,
       level: classLevel,
       activeFeatKeys: input.activeFeatKeys,
       featChoicesFor: input.featChoicesFor,
       spellSlots: input.spellSlots,
-    })) {
-      if (grantedSeen.has(entry.spellKey)) continue;
-      grantedSeen.add(entry.spellKey);
-      owned.add(entry.spellKey);
-    }
-  }
-
-  return owned;
+    }).map((entry) => entry.spellKey),
+  );
 }
 
 /** True when a known/prepared/granted spell requires concentration. */
@@ -805,7 +789,7 @@ export interface CharacterSpellEntry {
   classFeatureSpellPick?: ClassFeatureSpellPickRef;
 }
 
-export function buildGrantedSpells(input: {
+interface BuildGrantedSpellsInput {
   speciesCantrips: string[];
   speciesPreparedSpells: { spellName: string; minLevel: number }[];
   classKey: string | null;
@@ -814,127 +798,143 @@ export function buildGrantedSpells(input: {
   classFeatureOptionPicks?: Record<string, (string | null)[]>;
   classFeatureSpellPicks?: Record<string, ClassFeatureSpellPickSet>;
   level: number;
-}): GrantedSpellEntry[] {
-  const entries: GrantedSpellEntry[] = [];
+}
 
-  for (const cantripName of input.speciesCantrips) {
-    const spellKey = spellKeyFromName(cantripName);
-    if (spellKey) entries.push({ spellKey, locked: true, source: "species" });
-  }
+type FeatureWithSpellEffects = Pick<ClassFeatureData, "actionTiming" | "effects">;
 
-  for (const prepared of input.speciesPreparedSpells) {
-    if (input.level < prepared.minLevel) continue;
-    const spellKey = spellKeyFromName(prepared.spellName);
-    if (spellKey) entries.push({ spellKey, locked: true, source: "species" });
-  }
+function lockedEntriesFromNames(
+  spellNames: readonly string[],
+  source: GrantedSpellEntry["source"],
+  timing?: ActionTiming,
+): GrantedSpellEntry[] {
+  return spellNames.flatMap((spellName) => {
+    const spellKey = spellKeyFromName(spellName);
+    if (!spellKey) return [];
+    return [{ spellKey, locked: true, source, ...(timing ? { combatActionTiming: timing } : {}) }];
+  });
+}
 
-  if (input.classKey === "ranger") {
-    const huntersMark = spellKeyFromName("Hunter's Mark");
-    if (huntersMark) entries.push({ spellKey: huntersMark, locked: true, source: "classFeature" });
-  }
+function speciesGrantedSpells(input: BuildGrantedSpellsInput): GrantedSpellEntry[] {
+  const preparedNames = input.speciesPreparedSpells
+    .filter((prepared) => input.level >= prepared.minLevel)
+    .map((prepared) => prepared.spellName);
+  return lockedEntriesFromNames([...input.speciesCantrips, ...preparedNames], "species");
+}
 
+function featureEffectSpellNames(
+  feature: FeatureWithSpellEffects,
+  subclassFeatureChoices?: Record<string, string>,
+): string[] {
+  return feature.effects.flatMap((effect) => {
+    if (effect.type === "always_prepared_spells") return effect.spellNames;
+    if (effect.type !== "choose_feature_option" || !subclassFeatureChoices) return [];
+    const selectedKey = subclassFeatureChoices[effect.choiceKey];
+    if (!selectedKey) return [];
+    return effect.options.find((entry) => entry.key === selectedKey)?.spellNames ?? [];
+  });
+}
+
+function featureGrantedSpells(
+  features: readonly FeatureWithSpellEffects[],
+  subclassFeatureChoices?: Record<string, string>,
+): GrantedSpellEntry[] {
+  return features.flatMap((feature) =>
+    lockedEntriesFromNames(
+      featureEffectSpellNames(feature, subclassFeatureChoices),
+      "classFeature",
+      feature.actionTiming,
+    ),
+  );
+}
+
+function subclassGrantedSpells(input: BuildGrantedSpellsInput): GrantedSpellEntry[] {
   const subclass = findSubclass(input.classKey, input.subclassKey ?? null);
-  if (subclass) {
-    for (const feature of activeSubclassFeatures(subclass, input.level)) {
-      const timing = feature.actionTiming;
-      for (const effect of feature.effects) {
-        if (effect.type === "always_prepared_spells") {
-          for (const spellName of effect.spellNames) {
-            const spellKey = spellKeyFromName(spellName);
-            if (spellKey) {
-              entries.push({
-                spellKey,
-                locked: true,
-                source: "classFeature",
-                ...(timing ? { combatActionTiming: timing } : {}),
-              });
-            }
-          }
-        }
-        if (effect.type === "choose_feature_option") {
-          const selectedKey = (input.subclassFeatureChoices ?? {})[effect.choiceKey];
-          if (!selectedKey) continue;
-          const option = effect.options.find((entry) => entry.key === selectedKey);
-          if (!option?.spellNames) continue;
-          for (const spellName of option.spellNames) {
-            const spellKey = spellKeyFromName(spellName);
-            if (spellKey) {
-              entries.push({
-                spellKey,
-                locked: true,
-                source: "classFeature",
-                ...(timing ? { combatActionTiming: timing } : {}),
-              });
-            }
-          }
-        }
-      }
-    }
-  }
+  if (!subclass) return [];
+  return featureGrantedSpells(activeSubclassFeatures(subclass, input.level), input.subclassFeatureChoices ?? {});
+}
 
+function pactOfTheTomeGrantedSpells(tomePicks: ClassFeatureSpellPickSet | undefined): GrantedSpellEntry[] {
+  if (!tomePicks) return [];
+  const pickEntries = (keys: (string | null)[], kind: "cantrip" | "ritual"): GrantedSpellEntry[] =>
+    keys
+      .filter((spellKey): spellKey is string => Boolean(spellKey))
+      .map((spellKey) => ({
+        spellKey,
+        locked: false,
+        source: "classFeature",
+        classFeatureSpellPick: { featureKey: PACT_OF_THE_TOME_SPELL_PICKS_KEY, kind },
+      }));
+  return [...pickEntries(tomePicks.cantrips, "cantrip"), ...pickEntries(tomePicks.rituals, "ritual")];
+}
+
+function classGrantedSpells(input: BuildGrantedSpellsInput): GrantedSpellEntry[] {
   const classData = input.classKey ? findByKey(CLASSES, input.classKey) : null;
-  if (classData) {
-    for (const feature of classData.features) {
-      if (feature.grantedAtLevel > input.level) continue;
-      const timing = feature.actionTiming;
-      for (const effect of feature.effects) {
-        if (effect.type === "always_prepared_spells") {
-          for (const spellName of effect.spellNames) {
-            const spellKey = spellKeyFromName(spellName);
-            if (spellKey) {
-              entries.push({
-                spellKey,
-                locked: true,
-                source: "classFeature",
-                ...(timing ? { combatActionTiming: timing } : {}),
-              });
-            }
-          }
-        }
-      }
-    }
+  if (!classData) return [];
+  const activeFeatures = classData.features.filter((feature) => feature.grantedAtLevel <= input.level);
+  const optionPickNames = spellNamesFromClassFeatureOptionPicks(
+    classData,
+    input.level,
+    input.classFeatureOptionPicks ?? {},
+  );
+  const tomePicks =
+    classData.key === "warlock" ? input.classFeatureSpellPicks?.[PACT_OF_THE_TOME_SPELL_PICKS_KEY] : undefined;
+  return [
+    ...featureGrantedSpells(activeFeatures),
+    ...lockedEntriesFromNames(optionPickNames, "classFeature"),
+    ...pactOfTheTomeGrantedSpells(tomePicks),
+  ];
+}
 
-    for (const spellName of spellNamesFromClassFeatureOptionPicks(
-      classData,
-      input.level,
-      input.classFeatureOptionPicks ?? {},
-    )) {
-      const spellKey = spellKeyFromName(spellName);
-      if (spellKey) entries.push({ spellKey, locked: true, source: "classFeature" });
-    }
+export function buildGrantedSpells(input: BuildGrantedSpellsInput): GrantedSpellEntry[] {
+  const huntersMark = input.classKey === "ranger" ? lockedEntriesFromNames(["Hunter's Mark"], "classFeature") : [];
+  return [
+    ...speciesGrantedSpells(input),
+    ...huntersMark,
+    ...subclassGrantedSpells(input),
+    ...classGrantedSpells(input),
+  ];
+}
 
-    if (classData.key === "warlock") {
-      const tomePicks = input.classFeatureSpellPicks?.[PACT_OF_THE_TOME_SPELL_PICKS_KEY];
-      if (tomePicks) {
-        for (const spellKey of tomePicks.cantrips) {
-          if (!spellKey) continue;
-          entries.push({
-            spellKey,
-            locked: false,
-            source: "classFeature",
-            classFeatureSpellPick: {
-              featureKey: PACT_OF_THE_TOME_SPELL_PICKS_KEY,
-              kind: "cantrip",
-            },
-          });
-        }
-        for (const spellKey of tomePicks.rituals) {
-          if (!spellKey) continue;
-          entries.push({
-            spellKey,
-            locked: false,
-            source: "classFeature",
-            classFeatureSpellPick: {
-              featureKey: PACT_OF_THE_TOME_SPELL_PICKS_KEY,
-              kind: "ritual",
-            },
-          });
-        }
-      }
+interface FeatSpellCandidate {
+  spellKey: string;
+  minSlotLevel?: number;
+}
+
+function hasSpellSlotAtOrAbove(spellSlots: Record<number, number> | undefined, minSlotLevel?: number): boolean {
+  if (minSlotLevel == null || minSlotLevel <= 1) return true;
+  return Object.entries(spellSlots ?? {}).some(([level, count]) => Number(level) >= minSlotLevel && count > 0);
+}
+
+function pickedKeysInRange(picks: (string | null)[], offset: number, count: number): FeatSpellCandidate[] {
+  return picks
+    .slice(offset, offset + count)
+    .filter((spellKey): spellKey is string => Boolean(spellKey))
+    .map((spellKey) => ({ spellKey }));
+}
+
+function featSpellCandidates(
+  grantEffects: GrantSpellsEffect[],
+  choices: FeatChoices,
+  proficiencyBonus: number,
+): FeatSpellCandidate[] {
+  const candidates: FeatSpellCandidate[] = [];
+  let cantripOffset = 0;
+  let spellOffset = 0;
+  for (const grantEffect of grantEffects) {
+    for (const grant of grantEffect.fixedSpellGrants ?? []) {
+      candidates.push({ spellKey: grant.spellKey, minSlotLevel: grant.minSlotLevel ?? grantEffect.minSlotLevel });
     }
+    for (const spellKey of grantEffect.fixedSpellKeys ?? []) {
+      candidates.push({ spellKey, minSlotLevel: grantEffect.minSlotLevel });
+    }
+    const cantripCount = featCantripPickSlotCount(grantEffect);
+    candidates.push(...pickedKeysInRange(choices.cantripPicks, cantripOffset, cantripCount));
+    cantripOffset += cantripCount;
+    const spellCount = featSpellPickSlotCount(grantEffect, proficiencyBonus);
+    candidates.push(...pickedKeysInRange(choices.spellPicks, spellOffset, spellCount));
+    spellOffset += spellCount;
   }
-
-  return entries;
+  return candidates;
 }
 
 export function buildFeatGrantedSpells(input: {
@@ -945,58 +945,21 @@ export function buildFeatGrantedSpells(input: {
 }): GrantedSpellEntry[] {
   const entries: GrantedSpellEntry[] = [];
   const seen = new Set<string>();
+  const magicInitiateKey = magicInitiateFeatKeyFromActive(input.activeFeatKeys);
 
   for (const featKey of input.activeFeatKeys) {
     const grantEffects = featGrantSpellsEffects(featKey);
     if (grantEffects.length === 0) continue;
 
     const choices = input.featChoicesFor(featKey);
-    const magicInitiateKey = magicInitiateFeatKeyFromActive(input.activeFeatKeys);
     const magicInitiateChoices = magicInitiateKey ? input.featChoicesFor(magicInitiateKey) : undefined;
     const spellcastingAbility =
       resolveFeatSpellcastingAbility(grantEffects[0], choices, { magicInitiateChoices }) ?? undefined;
 
-    const pushSpell = (spellKey: string, minSlotLevel?: number) => {
-      if (seen.has(spellKey)) return;
-      if (minSlotLevel != null && minSlotLevel > 1) {
-        const hasSlot = Object.entries(input.spellSlots ?? {}).some(
-          ([level, count]) => Number(level) >= minSlotLevel && count > 0,
-        );
-        if (!hasSlot) return;
-      }
+    for (const { spellKey, minSlotLevel } of featSpellCandidates(grantEffects, choices, input.proficiencyBonus)) {
+      if (seen.has(spellKey) || !hasSpellSlotAtOrAbove(input.spellSlots, minSlotLevel)) continue;
       seen.add(spellKey);
-      entries.push({
-        spellKey,
-        locked: true,
-        source: "feat",
-        featKey,
-        spellcastingAbility,
-      });
-    };
-
-    let cantripOffset = 0;
-    let spellOffset = 0;
-    for (const grantEffect of grantEffects) {
-      for (const grant of grantEffect.fixedSpellGrants ?? []) {
-        pushSpell(grant.spellKey, grant.minSlotLevel ?? grantEffect.minSlotLevel);
-      }
-      for (const fixedKey of grantEffect.fixedSpellKeys ?? []) {
-        pushSpell(fixedKey, grantEffect.minSlotLevel);
-      }
-
-      const cantripCount = featCantripPickSlotCount(grantEffect);
-      for (let index = 0; index < cantripCount; index += 1) {
-        const cantripKey = choices.cantripPicks[cantripOffset + index];
-        if (cantripKey) pushSpell(cantripKey);
-      }
-      cantripOffset += cantripCount;
-
-      const spellCount = featSpellPickSlotCount(grantEffect, input.proficiencyBonus);
-      for (let index = 0; index < spellCount; index += 1) {
-        const spellKey = choices.spellPicks[spellOffset + index];
-        if (spellKey) pushSpell(spellKey);
-      }
-      spellOffset += spellCount;
+      entries.push({ spellKey, locked: true, source: "feat", featKey, spellcastingAbility });
     }
   }
 
@@ -1084,66 +1047,52 @@ export function buildCharacterSpellEntries(input: {
 }): CharacterSpellEntry[] {
   const entries: CharacterSpellEntry[] = [];
   const seen = new Set<string>();
+  const pushUnseen = (entry: CharacterSpellEntry) => {
+    if (seen.has(entry.spellKey)) return;
+    seen.add(entry.spellKey);
+    entries.push(entry);
+  };
 
-  for (const granted of input.granted) {
-    if (seen.has(granted.spellKey)) continue;
-    seen.add(granted.spellKey);
-    entries.push({
-      spellKey: granted.spellKey,
-      locked: granted.locked,
-      source: granted.source,
-      ...(granted.featKey ? { featKey: granted.featKey } : {}),
-      ...(granted.spellcastingAbility ? { spellcastingAbility: granted.spellcastingAbility } : {}),
-      ...(granted.combatActionTiming ? { combatActionTiming: granted.combatActionTiming } : {}),
-      ...(granted.classFeatureSpellPick ? { classFeatureSpellPick: granted.classFeatureSpellPick } : {}),
-    });
-  }
-
+  input.granted.forEach((granted) => pushUnseen(characterEntryFromGranted(granted)));
   for (const spellKey of input.alwaysPreparedPicks ?? []) {
-    if (seen.has(spellKey)) continue;
-    seen.add(spellKey);
-    entries.push({ spellKey, locked: false, source: "alwaysPrepared" });
+    pushUnseen({ spellKey, locked: false, source: "alwaysPrepared" });
   }
-
-  for (const pick of input.cantripPicks) {
-    const replaceIndex = entries.findIndex(
-      (entry) => entry.spellKey === pick && entry.source === "alwaysPrepared",
-    );
-    if (replaceIndex >= 0) {
-      entries[replaceIndex] = { spellKey: pick, locked: false, source: "pick", pickKind: "cantrip" };
-      continue;
+  for (const [picks, pickKind] of [
+    [input.cantripPicks, "cantrip"],
+    [input.spellPicks, "spell"],
+  ] as const) {
+    for (const pick of picks) {
+      const pickEntry: CharacterSpellEntry = { spellKey: pick, locked: false, source: "pick", pickKind };
+      const replaceIndex = entries.findIndex((entry) => entry.spellKey === pick && entry.source === "alwaysPrepared");
+      if (replaceIndex >= 0) entries[replaceIndex] = pickEntry;
+      else pushUnseen(pickEntry);
     }
-    if (seen.has(pick)) continue;
-    seen.add(pick);
-    entries.push({ spellKey: pick, locked: false, source: "pick", pickKind: "cantrip" });
   }
-
-  for (const pick of input.spellPicks) {
-    const replaceIndex = entries.findIndex(
-      (entry) => entry.spellKey === pick && entry.source === "alwaysPrepared",
-    );
-    if (replaceIndex >= 0) {
-      entries[replaceIndex] = { spellKey: pick, locked: false, source: "pick", pickKind: "spell" };
-      continue;
-    }
-    if (seen.has(pick)) continue;
-    seen.add(pick);
-    entries.push({ spellKey: pick, locked: false, source: "pick", pickKind: "spell" });
-  }
-
   for (const spellKey of input.spellbookKnownKeys ?? []) {
-    if (seen.has(spellKey)) continue;
-    seen.add(spellKey);
-    entries.push({ spellKey, locked: false, source: "spellbook" });
+    pushUnseen({ spellKey, locked: false, source: "spellbook" });
   }
 
-  return entries.sort((a, b) => {
-    const spellA = findByKey(SPELLS, a.spellKey);
-    const spellB = findByKey(SPELLS, b.spellKey);
-    const levelDiff = (spellA?.level ?? 0) - (spellB?.level ?? 0);
-    if (levelDiff !== 0) return levelDiff;
-    return (spellA?.name ?? a.spellKey).localeCompare(spellB?.name ?? b.spellKey);
-  });
+  return entries.sort(compareCharacterSpellEntries);
+}
+
+function characterEntryFromGranted(granted: GrantedSpellEntry): CharacterSpellEntry {
+  return {
+    spellKey: granted.spellKey,
+    locked: granted.locked,
+    source: granted.source,
+    ...(granted.featKey ? { featKey: granted.featKey } : {}),
+    ...(granted.spellcastingAbility ? { spellcastingAbility: granted.spellcastingAbility } : {}),
+    ...(granted.combatActionTiming ? { combatActionTiming: granted.combatActionTiming } : {}),
+    ...(granted.classFeatureSpellPick ? { classFeatureSpellPick: granted.classFeatureSpellPick } : {}),
+  };
+}
+
+function compareCharacterSpellEntries(a: CharacterSpellEntry, b: CharacterSpellEntry): number {
+  const spellA = findByKey(SPELLS, a.spellKey);
+  const spellB = findByKey(SPELLS, b.spellKey);
+  const levelDiff = (spellA?.level ?? 0) - (spellB?.level ?? 0);
+  if (levelDiff !== 0) return levelDiff;
+  return (spellA?.name ?? a.spellKey).localeCompare(spellB?.name ?? b.spellKey);
 }
 
 export function findSpellByKey(spellKey: string): SpellData | null {

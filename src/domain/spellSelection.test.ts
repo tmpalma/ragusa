@@ -456,6 +456,61 @@ describe("spellSelection", () => {
     expect(granted.find((entry) => entry.spellKey === "bless")?.combatActionTiming).toBeUndefined();
   });
 
+  it("grants unlocked Pact of the Tome picks after species and class spells, in source order", () => {
+    const granted = buildGrantedSpells({
+      speciesCantrips: ["Light"],
+      speciesPreparedSpells: [
+        { spellName: "Faerie Fire", minLevel: 3 },
+        { spellName: "Darkness", minLevel: 5 },
+      ],
+      classKey: "warlock",
+      level: 3,
+      classFeatureSpellPicks: {
+        [PACT_OF_THE_TOME_SPELL_PICKS_KEY]: {
+          cantrips: ["guidance", null, "sacred-flame"],
+          rituals: [null, "detect-magic"],
+        },
+      },
+    });
+    expect(granted.slice(0, 2)).toEqual([
+      { spellKey: "light", locked: true, source: "species" },
+      { spellKey: "faerie-fire", locked: true, source: "species" },
+    ]);
+    expect(granted.slice(-3)).toEqual([
+      {
+        spellKey: "guidance",
+        locked: false,
+        source: "classFeature",
+        classFeatureSpellPick: { featureKey: PACT_OF_THE_TOME_SPELL_PICKS_KEY, kind: "cantrip" },
+      },
+      {
+        spellKey: "sacred-flame",
+        locked: false,
+        source: "classFeature",
+        classFeatureSpellPick: { featureKey: PACT_OF_THE_TOME_SPELL_PICKS_KEY, kind: "cantrip" },
+      },
+      {
+        spellKey: "detect-magic",
+        locked: false,
+        source: "classFeature",
+        classFeatureSpellPick: { featureKey: PACT_OF_THE_TOME_SPELL_PICKS_KEY, kind: "ritual" },
+      },
+    ]);
+  });
+
+  it("ignores Pact of the Tome picks for non-warlocks", () => {
+    const granted = buildGrantedSpells({
+      speciesCantrips: [],
+      speciesPreparedSpells: [],
+      classKey: "wizard",
+      level: 3,
+      classFeatureSpellPicks: {
+        [PACT_OF_THE_TOME_SPELL_PICKS_KEY]: { cantrips: ["guidance"], rituals: ["detect-magic"] },
+      },
+    });
+    expect(granted.some((entry) => entry.classFeatureSpellPick)).toBe(false);
+  });
+
   it("adds 2nd-level bard spells to prepared options at level 3", () => {
     expect(preparedSpellPickOptions("bard", 1)).not.toContain("invisibility");
     expect(preparedSpellPickOptions("bard", 3)).toContain("invisibility");
