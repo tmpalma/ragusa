@@ -32,41 +32,31 @@ import {
 } from "../domain/featSlots";
 import {
   effectiveLevelPath,
-  levelPathFromClassKeyAndLevel,
   resolvedClassLevels,
   syncCharacterLevelAliases,
 } from "../domain/classLevels";
-import { evaluateMulticlassAction, primaryAbilityFromCatalog } from "../domain/multiclass";
+import { primaryAbilityFromCatalog } from "../domain/multiclass";
 import { mergedClassSkillChoiceGrants, mergedWeaponProficiencyGrants } from "../domain/training";
 import { computeHitPoints, hitDiceMaxByDieFromLevelPath } from "../domain/hitPoints";
 import { proficiencyBonusForLevel } from "../domain/proficiency";
 import { RAW_TABLE_RULES, type TableRules } from "../domain/tableRules";
 import {
-  applyWeaponMasteryPick,
   buildClassFeaturePoolTrackers,
   buildClassFeatureUseTrackers,
-  classFeatureChoiceOptions,
-  classFeatureChoicesAfterParentChange,
-  classFeatureOptionPickCount,
   classFeatureSkillGrants,
-  clearInvocationCantripChoicesAtIndex,
   collectClassFeatureContributions,
   effectiveSpellSlotCount,
   effectiveSpellSlotsByLevel,
-  ELDRITCH_INVOCATIONS_CHOICE_KEY,
   fontOfMagicSlotCost,
   FONT_OF_MAGIC_FEATURE_KEY,
   initialClassFeatureOptionPicks,
   initialClassFeatureSkillPicks,
   isFightingStyleFeatAllowedForClass,
-  isValidClassFeatureChoice,
   isValidClassFeatureOptionPick,
-  isValidInvocationCantripChoice,
   PACT_OF_THE_TOME_KEY,
   PACT_OF_THE_TOME_SPELL_PICKS_KEY,
   flattenWeaponMasteryPicks,
   syncWeaponMasteryPicksByClass,
-  weaponMasteryPicksForClass,
   selectedClassFeatureOptionPicks,
   effectiveWeaponProficiencyGrants,
 } from "../domain/classFeatures";
@@ -78,9 +68,6 @@ import {
   speciesSkillPickCount,
 } from "../domain/speciesFeatures";
 import {
-  applyClassSkillPick,
-  applyExpertiseSkillPick,
-  applySubclassSkillPick,
   collectTakenSkills,
   mergeSkillProficiencies,
   proficientSkillIds,
@@ -92,7 +79,6 @@ import {
 import { resolveSkillPickConflicts } from "../domain/skillConflicts";
 import { retainValidLanguagePicks } from "../domain/languageGrants";
 import {
-  applyToolPick,
   ALL_TOOL_OPTIONS,
   backgroundToolOptions,
   backgroundToolSlotCount,
@@ -107,7 +93,6 @@ import {
 import {
   abilityScoresAfterIncreases,
   EMPTY_ABILITY_SCORE_INCREASES,
-  sanitizeAbilityScoreIncreases,
 } from "../domain/abilityScoreIncreases";
 import { abilityModifier } from "../domain/modifiers";
 import { clampPointBuyScores } from "../domain/pointBuy";
@@ -195,7 +180,6 @@ import {
   WILD_SHAPE_KNOWN_FORM_COUNT,
   wildShapeEligibleBeasts,
 } from "../domain/wildShape";
-import { maxCharacterLevelFor } from "../domain/characterLevel";
 import {
   armoryVariantAutoAttunes,
   armoryVariantCanAttune,
@@ -240,11 +224,8 @@ import { setPackContentRemaining } from "../domain/gearPacks";
 import {
   clearSubclassState,
   findSubclass,
-  initialSubclassSkillPicks,
   initialSubclassToolPicks,
-  isValidSubclassFeatureOptionPick,
   subclassFeatureChoiceKeys,
-  subclassFeatureChoiceOptions,
   subclassFeatureOptionPickCount,
   subclassFeatureOptionPickGrants,
   subclassFixedTools,
@@ -252,12 +233,9 @@ import {
   subclassSkillProficiencyCount,
   subclassSpellbookPickCount,
   subclassSpellbookPickGrants,
-  subclassStateForSelection,
   subclassToolGrants,
   subclassToolChooseCount,
   subclassToolPickOptions,
-  subclassToolPickOptionsForSlot,
-  suggestedSubclassToolPicks,
 } from "../domain/subclasses";
 import {
   backgroundSkillIdsForCharacter,
@@ -301,6 +279,7 @@ import { reduceLifecycleActions } from "./reducers/lifecycle";
 import { reduceSpeciesActions } from "./reducers/species";
 import { reduceBackgroundActions } from "./reducers/background";
 import { reduceOriginFeatActions, reduceGrantedFeatActions } from "./reducers/feats";
+import { reduceClassLevelActions } from "./reducers/classLevel";
 
 export interface Currency {
   pp: number;
@@ -879,7 +858,7 @@ function ammunitionPackSize(type: AmmoType): number {
   return AMMUNITION_STATS[type].packSize;
 }
 
-function backgroundSkillIds(
+export function backgroundSkillIds(
   character: Pick<Character, "backgroundKey" | "backgroundSkillPicks">,
 ): SkillId[] {
   return backgroundSkillIdsForCharacter(character);
@@ -927,7 +906,7 @@ function otherProficientSkillIds(
   return proficientSkillIds(backgroundSkills, classPicks, featPicks, speciesPicks, subclassPicks, classFeaturePicks);
 }
 
-function takenSkillsForMulticlassClassPicks(
+export function takenSkillsForMulticlassClassPicks(
   state: Character,
   classKey: string,
   slotIndex: number,
@@ -940,11 +919,11 @@ function takenSkillsForMulticlassClassPicks(
   );
 }
 
-function takenSkillsForClassPicks(state: Character, slotIndex: number): SkillId[] {
+export function takenSkillsForClassPicks(state: Character, slotIndex: number): SkillId[] {
   return collectTakenSkills(otherProficientSkillIds(state, { classPicks: true }), state.classSkillPicks, slotIndex);
 }
 
-function takenSkillsForClassRetain(state: Character): SkillId[] {
+export function takenSkillsForClassRetain(state: Character): SkillId[] {
   return otherProficientSkillIds(state, { classPicks: true });
 }
 
@@ -999,7 +978,7 @@ export function featProficiencyOptionContext(state: Character, featKey: string):
   return { featKey, proficientSkills, expertSkills };
 }
 
-function takenExpertSkillsForExpertisePicks(state: Character, slotIndex: number): SkillId[] {
+export function takenExpertSkillsForExpertisePicks(state: Character, slotIndex: number): SkillId[] {
   const taken: SkillId[] = [];
   state.expertiseSkillPicks.forEach((pick, index) => {
     if (pick && index !== slotIndex && !taken.includes(pick)) taken.push(pick);
@@ -1011,7 +990,7 @@ export function backgroundDataFor(character: Pick<Character, "backgroundKey" | "
   return resolveBackgroundData(character);
 }
 
-function classDataFor(key: string | null) {
+export function classDataFor(key: string | null) {
   return findByKey(CLASSES, key);
 }
 
@@ -1050,7 +1029,7 @@ export function mergedProficientToolsFor(
   );
 }
 
-function toolsBeforeSubclassGrants(state: Character): ToolId[] {
+export function toolsBeforeSubclassGrants(state: Character): ToolId[] {
   return mergeProficientTools(
     state.backgroundToolPicks,
     state.classToolPicks,
@@ -1063,7 +1042,7 @@ function flattenSubclassToolPicks(subclassToolPicks: Record<string, (ToolId | nu
   return Object.values(subclassToolPicks).flat();
 }
 
-function otherSubclassGrantToolPicks(
+export function otherSubclassGrantToolPicks(
   subclassToolPicks: Record<string, (ToolId | null)[]>,
   exceptFeatureKey: string,
 ): ToolId[] {
@@ -1169,7 +1148,7 @@ export function retainClassToolPicksForClass(
   return retainValidToolPicks(state.classToolPicks, count, classToolOptions(classData), taken);
 }
 
-function withClassStandardArray(state: Character): Character {
+export function withClassStandardArray(state: Character): Character {
   if (state.abilityScoreMethod !== "standardArray") return state;
   const abilityScores = standardArrayForClass(state.classKey);
   if (!abilityScores) return state;
@@ -1181,7 +1160,7 @@ function withPointBuyScores(state: Character): Character {
   return { ...state, abilityScores: clampPointBuyScores(state.abilityScores) };
 }
 
-function withAbilityScoreMethod(state: Character): Character {
+export function withAbilityScoreMethod(state: Character): Character {
   return withPointBuyScores(withClassStandardArray(state));
 }
 
@@ -1226,7 +1205,7 @@ function subclassFixedSkillsFor(state: Character): SkillId[] {
   return subclassFixedSkills(findSubclass(state.classKey, state.subclassKey));
 }
 
-function proficientSkillsFor(state: Character): SkillId[] {
+export function proficientSkillsFor(state: Character): SkillId[] {
   return proficientSkillIds(
     backgroundSkillIds(state),
     mergedClassSkillPickSlots(state.classSkillPicks, state.classSkillPicksByClass),
@@ -1238,7 +1217,7 @@ function proficientSkillsFor(state: Character): SkillId[] {
   );
 }
 
-function takenSkillsForSubclassPicks(state: Character, slotIndex: number): SkillId[] {
+export function takenSkillsForSubclassPicks(state: Character, slotIndex: number): SkillId[] {
   const taken: SkillId[] = [...proficientSkillsFor(state)];
   state.subclassSkillPicks.forEach((pick, index) => {
     if (pick && index !== slotIndex && !taken.includes(pick)) taken.push(pick);
@@ -1292,7 +1271,7 @@ function retainClassFeatureOptionPicksForLevel(
   return next;
 }
 
-function hasPactOfTheTomeSelected(state: Character): boolean {
+export function hasPactOfTheTomeSelected(state: Character): boolean {
   const classData = findByKey(CLASSES, state.classKey);
   if (!classData) return false;
   return selectedClassFeatureOptionPicks(
@@ -1309,7 +1288,7 @@ function retainClassFeatureSpellPicks(state: Character): Record<string, ClassFea
   return { [PACT_OF_THE_TOME_SPELL_PICKS_KEY]: current };
 }
 
-function takenSkillsForClassFeaturePicks(state: Character, featureKey: string, slotIndex: number): SkillId[] {
+export function takenSkillsForClassFeaturePicks(state: Character, featureKey: string, slotIndex: number): SkillId[] {
   const withoutFeature: Character = {
     ...state,
     classFeatureSkillPicks: {
@@ -1569,7 +1548,7 @@ function weaponMasteryTrainingInput(
   };
 }
 
-function mergedWeaponProficiencyGrantsForCharacter(
+export function mergedWeaponProficiencyGrantsForCharacter(
   state: Character,
   tableRules: TableRules,
   levelPath: string[],
@@ -1588,7 +1567,7 @@ function mergedWeaponProficiencyGrantsForCharacter(
   ];
 }
 
-function withSyncedWeaponMasteryPicks(
+export function withSyncedWeaponMasteryPicks(
   state: Character,
   tableRules: TableRules,
   levelPath: string[],
@@ -1803,7 +1782,7 @@ function filterPreparedToSpellbook(state: Character, spellPicks: string[]): stri
   return spellPicks.filter((pick) => bookSet.has(pick));
 }
 
-function retainSpellPicksForClass(
+export function retainSpellPicksForClass(
   state: Character,
   classKey: string | null,
 ): Pick<
@@ -1934,7 +1913,7 @@ function withValidConcentrationSpell(state: Character): Character {
   return state;
 }
 
-function withClampedSpellPicks(state: Character): Character {
+export function withClampedSpellPicks(state: Character): Character {
   if (isMulticlassCharacter(state)) {
     const next = retainMulticlassSpellPicks(state);
     if (
@@ -2094,7 +2073,7 @@ function withClampedCurrentHitDice(state: Character): Character {
   return { ...state, currentHitDice: clamped };
 }
 
-function resolveMulticlassClass(classKey: string, minimum: number) {
+export function resolveMulticlassClass(classKey: string, minimum: number) {
   const classData = findByKey(CLASSES, classKey);
   if (!classData) return null;
   return {
@@ -2128,7 +2107,7 @@ function syncClassSkillPicksByClass(
   return next;
 }
 
-function applyLevelFromPath(state: Character, levelPath: string[], tableRules: TableRules): Character {
+export function applyLevelFromPath(state: Character, levelPath: string[], tableRules: TableRules): Character {
   const level = levelPath.length > 0 ? levelPath.length : 1;
   const classKey = levelPath[0] ?? state.classKey;
   const classSkillPicksByClass = syncClassSkillPicksByClass(state, levelPath, tableRules);
@@ -2282,7 +2261,7 @@ function classFeaturePoolTrackersForState(state: Character) {
   );
 }
 
-function withClampedClassFeatureUses(state: Character): Character {
+export function withClampedClassFeatureUses(state: Character): Character {
   if (Object.keys(state.classFeatureUses).length === 0) return state;
 
   const classData = findByKey(CLASSES, state.classKey);
@@ -2536,7 +2515,8 @@ function reduceCharacter(state: Character, action: CharacterAction, tableRules: 
     reduceSpeciesActions(state, action, tableRules) ??
     reduceBackgroundActions(state, action, tableRules) ??
     reduceOriginFeatActions(state, action, tableRules) ??
-    reduceGrantedFeatActions(state, action, tableRules);
+    reduceGrantedFeatActions(state, action, tableRules) ??
+    reduceClassLevelActions(state, action, tableRules);
   if (sliced) return sliced;
   switch (action.type) {
     case "SET_MAGIC_ITEM_CHARGE_REMAINING": {
@@ -2579,503 +2559,6 @@ function reduceCharacter(state: Character, action: CharacterAction, tableRules: 
           [action.storageKey]: value,
         },
       };
-    }
-    case "SET_CLASS": {
-      const newLevel = state.level > 1 ? 1 : state.level;
-      const newLevelPath = action.key ? [action.key] : [];
-      const skillChoice = findByKey(CLASSES, action.key)?.skillChoice;
-      const takenSkills = takenSkillsForClassRetain(state);
-      const classSkillPicks = skillChoice
-        ? retainValidClassSkillPicks(state.classSkillPicks, skillChoice.count, skillChoice.options, takenSkills)
-        : [];
-      const classToolPicks = retainClassToolPicksForClass(
-        { ...state, classKey: action.key, classToolsTouched: false },
-        action.key,
-      );
-      const backgroundToolPicks = retainBackgroundToolPicksForBackground(
-        { ...state, classKey: action.key, classToolPicks },
-        state.backgroundKey,
-      );
-      const contributions = collectClassFeatureContributions(action.key, newLevel);
-      const expertiseSkillPicks = retainValidExpertiseSkillPicks(
-        state.expertiseSkillPicks,
-        contributions.expertiseCount,
-        proficientSkillIds(
-          backgroundSkillIds(state),
-          classSkillPicks,
-          allFeatSkillPicksForCharacter(state),
-          state.speciesSkillPicks,
-        ),
-      );
-      const synced = syncCharacterLevelAliases(
-        withValidLanguagePicks(
-          withClassStandardArray(
-            withMergedSkills(
-              {
-                ...state,
-                level: newLevel,
-                levelPath: newLevelPath,
-                subclassByClass: {},
-                pactSlotRemaining: null,
-                hitDiceRemaining: {},
-                armorClassFormulaKey: null,
-                classSkillPicksByClass: {},
-                classToolPicksByClass: {},
-                cantripPicksByClass: {},
-                spellPicksByClass: {},
-                spellbookPicksByClass: {},
-                fightingStyleFeatKeyByClass: {},
-                classFeatureChoicesByClass: {},
-                classGrantedFeatsByClass: {},
-                weaponMasteryPicks: [],
-                weaponMasteryPicksByClass: {},
-                classFeatureUses: {},
-                classFeaturePoolRemaining: {},
-                spellSlotRemaining: {},
-                createdSpellSlots: {},
-                classToolsTouched: false,
-                ...clearSubclassState(),
-                classFeatureSkillPicks: {},
-                classFeatureChoices: {},
-                classFeatureOptionPicks: {},
-                classFeatureSpellPicks: {},
-                temporaryHitPointsMax: null,
-                temporaryHitPointsRemaining: null,
-                fightingStyleFeatKey: null,
-                fightingStyleFeatChoices: { ...EMPTY_FEAT_CHOICES },
-                classGrantedFeats: {},
-                classGrantedFeatChoices: {},
-                ...clearWildShapeState(),
-                ...retainArtificerStateForLevel({ ...state, classKey: action.key }, newLevel),
-                ...retainSpellPicksForClass(
-                  {
-                    ...state,
-                    level: newLevel,
-                    cantripPicks: [],
-                    spellPicks: [],
-                    spellbookPicks: [],
-                    spellbookExtraPicks: [],
-                  },
-                  action.key,
-                ),
-                classKey: action.key,
-                classSkillPicks,
-                classToolPicks,
-                backgroundToolPicks,
-                expertiseSkillPicks,
-              },
-              { classKey: action.key, classSkillPicks, classToolPicks, backgroundToolPicks, expertiseSkillPicks, subclassSkillPicks: [], classFeatureSkillPicks: {} },
-            ),
-          ),
-        ),
-      );
-      const levelPath = effectiveLevelPath(synced);
-      return { ...synced, ...withSyncedWeaponMasteryPicks(synced, tableRules, levelPath) };
-    }
-    case "LEVEL_UP": {
-      const currentLevelPath = effectiveLevelPath(state);
-      if (!state.classKey || currentLevelPath.length === 0) return state;
-      if (state.level >= maxCharacterLevelFor(state.classKey)) return state;
-      const lastClassKey = currentLevelPath[currentLevelPath.length - 1];
-      const levelPath = [...currentLevelPath, lastClassKey];
-      return applyLevelFromPath(state, levelPath, tableRules);
-    }
-    case "LEVEL_UP_CLASS": {
-      const currentLevelPath = effectiveLevelPath(state);
-      const result = evaluateMulticlassAction(tableRules, {
-        targetClassKey: action.classKey,
-        currentLevelPath,
-        abilityScores: derivedAbilityScores(state.abilityScores, state.abilityScoreIncreases),
-        resolveClass: (classKey) =>
-          resolveMulticlassClass(classKey, tableRules.abilityPrerequisite.minimum),
-      });
-      if (!result.ok) return state;
-      const levelPath = [...currentLevelPath, action.classKey];
-      return applyLevelFromPath(state, levelPath, tableRules);
-    }
-    case "CHANGE_LAST_LEVEL_CLASS": {
-      const currentLevelPath = effectiveLevelPath(state);
-      if (currentLevelPath.length === 0) return state;
-      const pathBefore = currentLevelPath.slice(0, -1);
-      const result = evaluateMulticlassAction(tableRules, {
-        targetClassKey: action.classKey,
-        currentLevelPath: pathBefore,
-        abilityScores: derivedAbilityScores(state.abilityScores, state.abilityScoreIncreases),
-        resolveClass: (classKey) =>
-          resolveMulticlassClass(classKey, tableRules.abilityPrerequisite.minimum),
-      });
-      if (!result.ok) return state;
-      const levelPath = [...pathBefore, action.classKey];
-      return applyLevelFromPath(state, levelPath, tableRules);
-    }
-    case "REVERT_LAST_LEVEL": {
-      if (state.level <= 1) return state;
-      const currentPath = effectiveLevelPath(state);
-      const nextPath =
-        currentPath.length > 1
-          ? currentPath.slice(0, -1)
-          : levelPathFromClassKeyAndLevel(state.classKey, state.level - 1);
-      return applyLevelFromPath(state, nextPath, tableRules);
-    }
-    case "SET_SUBCLASS": {
-      const targetClassKey = action.classKey ?? state.classKey;
-      if (!targetClassKey) return state;
-      const targetClassLevel =
-        resolvedClassLevels(effectiveLevelPath(state)).find((entry) => entry.classKey === targetClassKey)
-          ?.classLevel ?? 0;
-      if (targetClassLevel < 3) return state;
-      const existingSubclassKey = state.subclassByClass[targetClassKey] ?? null;
-      if (existingSubclassKey != null) {
-        return state;
-      }
-      if (action.key == null) {
-        const subclassByClass = { ...state.subclassByClass };
-        delete subclassByClass[targetClassKey];
-        if (targetClassKey === state.classKey) {
-          return withMergedSkills(
-            {
-              ...state,
-              ...clearSubclassState(),
-              subclassByClass,
-              subclassKey: null,
-              classFeaturePoolRemaining: {},
-            },
-            { subclassSkillPicks: [] },
-          );
-        }
-        return { ...state, subclassByClass };
-      }
-      const subclass = findSubclass(targetClassKey, action.key);
-      if (!subclass) return state;
-      const subclassByClass = { ...state.subclassByClass, [targetClassKey]: action.key };
-      if (targetClassKey === state.classKey) {
-        const nextState = {
-          ...state,
-          subclassByClass,
-          classFeaturePoolRemaining: {},
-          ...subclassStateForSelection(subclass, state.level, toolsBeforeSubclassGrants(state)),
-        };
-        return withValidLanguagePicks(
-          withMergedSkills(withClampedSpellPicks(nextState), { subclassSkillPicks: nextState.subclassSkillPicks }),
-        );
-      }
-      return { ...state, subclassByClass };
-    }
-    case "SET_SUBCLASS_SKILL_PICK": {
-      const subclass = findSubclass(state.classKey, state.subclassKey);
-      const count = subclassSkillProficiencyCount(subclass);
-      if (!subclass || action.index < 0 || action.index >= count) return state;
-      const takenSkills = takenSkillsForSubclassPicks(state, action.index);
-      const subclassSkillPicks = applySubclassSkillPick(
-        state.subclassSkillPicks.length === count ? state.subclassSkillPicks : initialSubclassSkillPicks(subclass),
-        action.index,
-        action.skill,
-        takenSkills,
-      );
-      if (!subclassSkillPicks) return state;
-      return withMergedSkills(state, { subclassSkillPicks });
-    }
-    case "SET_SUBCLASS_FEATURE_CHOICE": {
-      const subclass = findSubclass(state.classKey, state.subclassKey);
-      if (!subclass) return state;
-      const options = subclassFeatureChoiceOptions(subclass, action.choiceKey);
-      if (action.optionKey != null && !options.some((option) => option.key === action.optionKey)) return state;
-      const subclassFeatureChoices = { ...state.subclassFeatureChoices };
-      if (action.optionKey == null) {
-        delete subclassFeatureChoices[action.choiceKey];
-      } else {
-        subclassFeatureChoices[action.choiceKey] = action.optionKey;
-      }
-      return withClampedClassFeatureUses({ ...state, subclassFeatureChoices });
-    }
-    case "SET_SUBCLASS_FEATURE_OPTION_PICK": {
-      const subclass = findSubclass(state.classKey, state.subclassKey);
-      if (!subclass || state.level < 3) return state;
-      const count = subclassFeatureOptionPickCount(subclass, action.choiceKey, state.level);
-      if (count < 1 || action.index < 0 || action.index >= count) return state;
-      const current =
-        state.subclassFeatureOptionPicks[action.choiceKey]?.length === count
-          ? state.subclassFeatureOptionPicks[action.choiceKey]
-          : Array.from({ length: count }, () => null);
-      if (
-        !isValidSubclassFeatureOptionPick(
-          subclass,
-          action.choiceKey,
-          state.level,
-          current,
-          action.index,
-          action.optionKey,
-        )
-      ) {
-        return state;
-      }
-      const nextPicks = [...current];
-      nextPicks[action.index] = action.optionKey;
-      return {
-        ...state,
-        subclassFeatureOptionPicks: {
-          ...state.subclassFeatureOptionPicks,
-          [action.choiceKey]: nextPicks,
-        },
-      };
-    }
-    case "SET_SUBCLASS_TOOL_PICK": {
-      const subclass = findSubclass(state.classKey, state.subclassKey);
-      if (!subclass || state.level < 3) return state;
-      const grant = subclassToolGrants(subclass).find((entry) => entry.featureKey === action.featureKey);
-      if (!grant) return state;
-      const beforeSubclass = toolsBeforeSubclassGrants(state);
-      const count = subclassToolChooseCount(grant, beforeSubclass);
-      if (count <= 0 || action.index < 0 || action.index >= count) return state;
-      const current =
-        state.subclassToolPicks[action.featureKey]?.length === count
-          ? state.subclassToolPicks[action.featureKey]
-          : initialSubclassToolPicks(subclass, beforeSubclass)[action.featureKey] ??
-            suggestedSubclassToolPicks(subclass, grant, count, beforeSubclass);
-      const takenTools = [
-        ...beforeSubclass,
-        ...otherSubclassGrantToolPicks(state.subclassToolPicks, action.featureKey),
-      ];
-      const slotOptions = subclassToolPickOptionsForSlot(grant, action.index, beforeSubclass);
-      const nextPicks = applyToolPick(current, action.index, action.tool, slotOptions, takenTools);
-      if (!nextPicks) return state;
-      const nextState = {
-        ...state,
-        subclassToolPicks: {
-          ...state.subclassToolPicks,
-          [action.featureKey]: nextPicks,
-        },
-      };
-      return withMergedSkills(nextState, {});
-    }
-    case "SET_CLASS_FEATURE_CHOICE": {
-      if (!state.classKey) return state;
-      const classData = findByKey(CLASSES, state.classKey);
-      if (!classData) return state;
-      const validChoice =
-        isValidInvocationCantripChoice(
-          classData,
-          state.level,
-          state.classFeatureOptionPicks,
-          state.cantripPicks,
-          action.choiceKey,
-          action.optionKey,
-        ) ||
-        isValidClassFeatureChoice(classData, state.classFeatureChoices, action.choiceKey, action.optionKey);
-      if (!validChoice) {
-        return state;
-      }
-      const classFeatureChoices = { ...state.classFeatureChoices };
-      if (action.optionKey == null) {
-        delete classFeatureChoices[action.choiceKey];
-      } else {
-        classFeatureChoices[action.choiceKey] = action.optionKey;
-      }
-      const nextChoices =
-        classFeatureChoiceOptions(classData, action.choiceKey).length > 0
-          ? classFeatureChoicesAfterParentChange(
-              classData,
-              action.choiceKey,
-              action.optionKey ?? null,
-              classFeatureChoices,
-            )
-          : classFeatureChoices;
-      return withClampedSpellPicks({ ...state, classFeatureChoices: nextChoices });
-    }
-    case "SET_CLASS_FEATURE_OPTION_PICK": {
-      if (!state.classKey) return state;
-      const classData = findByKey(CLASSES, state.classKey);
-      if (!classData) return state;
-      const count = classFeatureOptionPickCount(classData, action.choiceKey, state.level);
-      if (count < 1 || action.index < 0 || action.index >= count) return state;
-      const current =
-        state.classFeatureOptionPicks[action.choiceKey]?.length === count
-          ? state.classFeatureOptionPicks[action.choiceKey]
-          : Array.from({ length: count }, (_, index) => state.classFeatureOptionPicks[action.choiceKey]?.[index] ?? null);
-      if (
-        !isValidClassFeatureOptionPick(
-          classData,
-          action.choiceKey,
-          state.level,
-          current,
-          action.index,
-          action.optionKey,
-        )
-      ) {
-        return state;
-      }
-      const previousPick = current[action.index];
-      const nextPicks = [...current];
-      nextPicks[action.index] = action.optionKey;
-      let classFeatureSpellPicks = state.classFeatureSpellPicks;
-      const hadTome = hasPactOfTheTomeSelected(state);
-      const classFeatureChoices =
-        action.choiceKey === ELDRITCH_INVOCATIONS_CHOICE_KEY && previousPick !== action.optionKey
-          ? clearInvocationCantripChoicesAtIndex(classData, action.index, state.classFeatureChoices)
-          : state.classFeatureChoices;
-      const nextState = {
-        ...state,
-        classFeatureChoices,
-        classFeatureOptionPicks: { ...state.classFeatureOptionPicks, [action.choiceKey]: nextPicks },
-      };
-      const hasTome = hasPactOfTheTomeSelected(nextState);
-      if (hadTome && !hasTome) {
-        classFeatureSpellPicks = { ...classFeatureSpellPicks };
-        delete classFeatureSpellPicks[PACT_OF_THE_TOME_SPELL_PICKS_KEY];
-      } else if (hasTome && !classFeatureSpellPicks[PACT_OF_THE_TOME_SPELL_PICKS_KEY]) {
-        classFeatureSpellPicks = {
-          ...classFeatureSpellPicks,
-          [PACT_OF_THE_TOME_SPELL_PICKS_KEY]: initialPactOfTheTomeSpellPicks(),
-        };
-      }
-      return withClampedSpellPicks({ ...nextState, classFeatureSpellPicks });
-    }
-    case "SET_CLASS_FEATURE_SPELL_PICK": {
-      if (action.featureKey !== PACT_OF_THE_TOME_SPELL_PICKS_KEY) return state;
-      if (!hasPactOfTheTomeSelected(state)) return state;
-      const current = state.classFeatureSpellPicks[PACT_OF_THE_TOME_SPELL_PICKS_KEY] ?? initialPactOfTheTomeSpellPicks();
-      const picks = action.kind === "cantrip" ? [...current.cantrips] : [...current.rituals];
-      if (action.index < 0 || action.index >= picks.length) return state;
-      picks[action.index] = action.spellKey;
-      return withClampedSpellPicks({
-        ...state,
-        classFeatureSpellPicks: {
-          ...state.classFeatureSpellPicks,
-          [PACT_OF_THE_TOME_SPELL_PICKS_KEY]: {
-            ...current,
-            [action.kind === "cantrip" ? "cantrips" : "rituals"]: picks,
-          },
-        },
-      });
-    }
-    case "SET_CLASS_FEATURE_SKILL_PICK": {
-      if (state.level < 3 || !state.classKey) return state;
-      const classData = findByKey(CLASSES, state.classKey);
-      if (!classData) return state;
-      const grant = classFeatureSkillGrants(classData, state.level).find(
-        (entry) => entry.featureKey === action.featureKey,
-      );
-      if (!grant || action.index < 0 || action.index >= grant.count) return state;
-      const current =
-        state.classFeatureSkillPicks[action.featureKey]?.length === grant.count
-          ? state.classFeatureSkillPicks[action.featureKey]
-          : Array.from({ length: grant.count }, () => null);
-      const takenSkills = takenSkillsForClassFeaturePicks(state, action.featureKey, action.index);
-      const nextPicks = applySubclassSkillPick(current, action.index, action.skill, takenSkills);
-      if (!nextPicks) return state;
-      const classFeatureSkillPicks = { ...state.classFeatureSkillPicks, [action.featureKey]: nextPicks };
-      return withMergedSkills(state, { classFeatureSkillPicks });
-    }
-    case "SET_CLASS_TOOL_PICK": {
-      const classData = classDataFor(state.classKey);
-      const count = classToolSlotCount(classData);
-      if (action.index < 0 || action.index >= count) return state;
-      const takenTools = otherTakenToolsInSource(
-        state.classToolPicks,
-        action.index,
-        allFeatProficiencyPickValues(state),
-      );
-      const classToolPicks = applyToolPick(
-        state.classToolPicks.length === count ? state.classToolPicks : initialToolPicks(count),
-        action.index,
-        action.tool,
-        classToolOptions(classData),
-        takenTools,
-      );
-      if (!classToolPicks) return state;
-      return withUpdatedSkills(state, { classToolPicks }, { extra: { classToolsTouched: true } });
-    }
-    case "SET_WEAPON_MASTERY_PICK": {
-      const levelPath = effectiveLevelPath(state);
-      const classLevel =
-        resolvedClassLevels(levelPath).find((entry) => entry.classKey === action.classKey)?.classLevel ?? 0;
-      if (classLevel <= 0) return state;
-      const contributions = collectClassFeatureContributions(action.classKey, classLevel);
-      const classData = findByKey(CLASSES, action.classKey);
-      const currentPicks = weaponMasteryPicksForClass(
-        state.weaponMasteryPicksByClass,
-        action.classKey,
-        action.classKey === state.classKey ? state.weaponMasteryPicks : [],
-      );
-      const updatedPicks = applyWeaponMasteryPick(
-        currentPicks,
-        action.index,
-        action.weaponKey,
-        classData,
-        contributions.weaponMasteryMeleeOnly,
-        contributions.weaponMasteryCount,
-        mergedWeaponProficiencyGrantsForCharacter(state, tableRules, levelPath),
-      );
-      if (!updatedPicks) return state;
-      const picksByClass = { ...state.weaponMasteryPicksByClass, [action.classKey]: updatedPicks };
-      return {
-        ...state,
-        ...withSyncedWeaponMasteryPicks(state, tableRules, levelPath, picksByClass),
-      };
-    }
-    case "SET_EXPERTISE_SKILL_PICK": {
-      const contributions = collectClassFeatureContributions(state.classKey, state.level);
-      if (contributions.expertiseCount <= 0) return state;
-      const proficientSkills = proficientSkillsFor(state);
-      const expertiseSkillPicks = applyExpertiseSkillPick(
-        state.expertiseSkillPicks,
-        action.index,
-        action.skill,
-        proficientSkills,
-        takenExpertSkillsForExpertisePicks(state, action.index),
-      );
-      if (!expertiseSkillPicks) return state;
-      return withMergedSkills(state, { expertiseSkillPicks });
-    }
-    case "SET_ABILITY_SCORE":
-      return {
-        ...state,
-        abilityScoreMethod: state.abilityScoreMethod === "standardArray" ? "custom" : state.abilityScoreMethod,
-        abilityScores: { ...state.abilityScores, [action.ability]: action.value },
-      };
-    case "SET_ABILITY_SCORE_INCREASES": {
-      const abilityScoreIncreases = sanitizeAbilityScoreIncreases(action.abilityScoreIncreases);
-      if (!abilityScoreIncreases) return state;
-      return { ...state, abilityScoreIncreases };
-    }
-    case "SET_ABILITY_SCORE_METHOD":
-      return withAbilityScoreMethod({ ...state, abilityScoreMethod: action.method });
-    case "SET_CLASS_SKILL_PICK": {
-      const skillChoice = findByKey(CLASSES, state.classKey)?.skillChoice;
-      if (!skillChoice) return state;
-      const classSkillPicks = applyClassSkillPick(
-        state.classSkillPicks,
-        action.index,
-        action.skill,
-        skillChoice.options,
-        takenSkillsForClassPicks(state, action.index),
-      );
-      if (!classSkillPicks) return state;
-      return withUpdatedSkills(state, { classSkillPicks });
-    }
-    case "SET_CLASS_SKILL_PICK_BY_CLASS": {
-      const levelPath = effectiveLevelPath(state);
-      const grant = mergedClassSkillChoiceGrants(tableRules, levelPath, (classKey) =>
-        findByKey(CLASSES, classKey),
-      ).find((entry) => entry.classKey === action.classKey);
-      if (!grant || grant.classKey === levelPath[0]) return state;
-
-      const currentPicks = state.classSkillPicksByClass[action.classKey];
-      const picks =
-        currentPicks?.length === grant.count
-          ? currentPicks
-          : Array.from({ length: grant.count }, () => null);
-      const nextPicks = applyClassSkillPick(
-        picks,
-        action.index,
-        action.skill,
-        grant.options,
-        takenSkillsForMulticlassClassPicks(state, action.classKey, action.index),
-      );
-      if (!nextPicks) return state;
-
-      const classSkillPicksByClass = { ...state.classSkillPicksByClass, [action.classKey]: nextPicks };
-      return withMergedSkills(state, { classSkillPicksByClass });
     }
     case "ADD_WEAPON": {
       if (variantPairRejected("weapon", action.key, action.variantKey)) return state;
