@@ -86,91 +86,84 @@ function normalizeNamedAbilityBlocks(desc: string): string {
   return desc.replace(/\n- \*\*/g, "\n\n**");
 }
 
+function splitIntroAndLeadingTable(beforeFirstSection: string[]): {
+  intro: string;
+  leadingTable: FeatCombatReferenceOption["table"] | null;
+} {
+  const lastBlock = beforeFirstSection.at(-1);
+  if (lastBlock === undefined || !isPurePipeTableBlock(lastBlock)) {
+    return { intro: beforeFirstSection.join("\n\n").trim(), leadingTable: null };
+  }
+  return {
+    intro: beforeFirstSection.slice(0, -1).join("\n\n").trim(),
+    leadingTable: parsePipeTableBlock(lastBlock),
+  };
+}
+
+/** Returns the next block index, or null when parsing should stop at this block. */
+function consumePipeTableBlock(blocks: string[], index: number, options: FeatCombatReferenceOption[]): number | null {
+  const block = blocks[index];
+  const namedSectionsRemain = blocks.slice(index + 1).some(isOptionStart);
+  if (!namedSectionsRemain && !isPurePipeTableBlock(block)) return null;
+  const table = parsePipeTableBlock(block);
+  if (!namedSectionsRemain) {
+    if (table) options.push({ key: `trailing-table-${options.length}`, name: "", desc: "", table });
+  } else if (table && options.length > 0) {
+    options[options.length - 1] = { ...options[options.length - 1], table };
+  }
+  return index + 1;
+}
+
+function consumeColonHeader(blocks: string[], index: number, options: FeatCombatReferenceOption[]): number {
+  const name = blocks[index].replace(/:$/, "").trim();
+  const next = blocks[index + 1];
+  if (!next || isOptionStart(next)) {
+    options.push({ key: slugify(name), name, desc: "" });
+    return index + 1;
+  }
+  options.push({ key: slugify(name), name, desc: next });
+  return index + 2;
+}
+
+/** Returns the next block index, or null when parsing should stop at this block. */
+function consumeReferenceBlock(blocks: string[], index: number, options: FeatCombatReferenceOption[]): number | null {
+  const block = blocks[index];
+  if (isPipeTableBlock(block)) return consumePipeTableBlock(blocks, index, options);
+  if (isFeatTrailingTableBlock(block)) return null;
+
+  const boldOption = parseBoldOption(block);
+  if (boldOption) {
+    options.push({ key: slugify(boldOption.name), ...boldOption });
+    return index + 1;
+  }
+  if (isColonHeader(block)) return consumeColonHeader(blocks, index, options);
+
+  const last = options.at(-1);
+  if (!last) return null;
+  last.desc = last.desc ? `${last.desc}\n\n${block}` : block;
+  return index + 1;
+}
+
 export function parseFeatDescriptionReference(desc: string): ParsedFeatDescriptionReference | null {
   const blocks = stripPrerequisite(normalizeNamedAbilityBlocks(desc))
     .split(/\n\n+/)
     .map((block) => block.trim())
     .filter(Boolean);
 
-  if (blocks.length === 0) return null;
+  const start = blocks.findIndex(isOptionStart);
+  if (start < 0) return null;
 
-  let start = 0;
-  while (start < blocks.length && !isOptionStart(blocks[start])) {
-    start += 1;
-  }
-  if (start >= blocks.length) return null;
-
-  const beforeFirstSection = blocks.slice(0, start);
-  let leadingTable: FeatCombatReferenceOption["table"] | null = null;
-  let introBlocks = beforeFirstSection;
-  if (
-    beforeFirstSection.length > 0 &&
-    isPurePipeTableBlock(beforeFirstSection[beforeFirstSection.length - 1])
-  ) {
-    leadingTable = parsePipeTableBlock(beforeFirstSection[beforeFirstSection.length - 1]);
-    introBlocks = beforeFirstSection.slice(0, -1);
-  }
-  const intro = introBlocks.join("\n\n").trim();
+  const { intro, leadingTable } = splitIntroAndLeadingTable(blocks.slice(0, start));
   const options: FeatCombatReferenceOption[] = [];
   if (leadingTable) {
     options.push({ key: "leading-table", name: "", desc: "", table: leadingTable });
   }
+
   let index = start;
-
   while (index < blocks.length) {
-    const block = blocks[index];
-
-    if (isPipeTableBlock(block)) {
-      const namedSectionsRemain = blocks.slice(index + 1).some(isOptionStart);
-      if (!namedSectionsRemain) {
-        if (isPurePipeTableBlock(block)) {
-          const table = parsePipeTableBlock(block);
-          if (table) {
-            options.push({ key: `trailing-table-${options.length}`, name: "", desc: "", table });
-          }
-          index += 1;
-          continue;
-        }
-        break;
-      }
-      const table = parsePipeTableBlock(block);
-      if (table && options.length > 0) {
-        options[options.length - 1] = { ...options[options.length - 1], table };
-      }
-      index += 1;
-      continue;
-    }
-
-    if (isFeatTrailingTableBlock(block)) break;
-
-    const boldOption = parseBoldOption(block);
-    if (boldOption) {
-      options.push({ key: slugify(boldOption.name), ...boldOption });
-      index += 1;
-      continue;
-    }
-
-    if (isColonHeader(block)) {
-      const name = block.replace(/:$/, "").trim();
-      const next = blocks[index + 1];
-      if (!next || isOptionStart(next)) {
-        options.push({ key: slugify(name), name, desc: "" });
-        index += 1;
-        continue;
-      }
-      options.push({ key: slugify(name), name, desc: next });
-      index += 2;
-      continue;
-    }
-
-    if (options.length > 0) {
-      const last = options[options.length - 1];
-      last.desc = last.desc ? `${last.desc}\n\n${block}` : block;
-      index += 1;
-      continue;
-    }
-
-    break;
+    const next = consumeReferenceBlock(blocks, index, options);
+    if (next === null) break;
+    index = next;
   }
 
   if (options.length === 0) return null;

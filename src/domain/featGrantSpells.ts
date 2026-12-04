@@ -129,31 +129,51 @@ function spellsAtLevel(level: number, schools?: string[], ritualOnly?: boolean):
     .sort(compareCodeUnits);
 }
 
+function resolveFeatSpellList(
+  effect: GrantSpellsEffect,
+  activeFeatKeys: string[] | undefined,
+): GrantSpellsEffect["spellList"] | null {
+  if (!effect.inheritSpellListFromMagicInitiate || !activeFeatKeys) return effect.spellList;
+  return spellListForMagicInitiateFeatKey(magicInitiateFeatKeyFromActive(activeFeatKeys) ?? "");
+}
+
+function keysInSchools(keys: string[], schools: string[] | undefined): string[] {
+  if (!schools?.length) return keys;
+  const schoolSet = new Set(schools.map((school) => school.trim().toLowerCase()));
+  return keys.filter((key) => {
+    const spell = SPELLS.find((entry) => entry.key === key);
+    return spell ? schoolSet.has(spell.school.trim().toLowerCase()) : false;
+  });
+}
+
+function classListPickOptions(
+  list: ReturnType<typeof classSpellListFor>,
+  pickLevel: number,
+  schools: string[] | undefined,
+): string[] {
+  switch (pickLevel) {
+    case 0:
+      return list.cantrips;
+    case 1:
+      return keysInSchools(list.level1, schools);
+    case 2:
+      return list.level2 ?? [];
+    case 3:
+      return list.level3 ?? [];
+    default:
+      return [];
+  }
+}
+
 export function featSpellPickOptionsForEffect(
   effect: GrantSpellsEffect,
   pickLevel: number,
   context?: { activeFeatKeys?: string[] },
 ): string[] {
   if (effect.ritualOnly && pickLevel === 1) return allRitualLevel1SpellKeys();
-  const resolvedSpellList =
-    effect.inheritSpellListFromMagicInitiate && context?.activeFeatKeys
-      ? spellListForMagicInitiateFeatKey(magicInitiateFeatKeyFromActive(context.activeFeatKeys) ?? "")
-      : effect.spellList;
+  const resolvedSpellList = resolveFeatSpellList(effect, context?.activeFeatKeys);
   if (resolvedSpellList && resolvedSpellList !== "any") {
-    const list = classSpellListFor(resolvedSpellList);
-    if (pickLevel === 0) return list.cantrips;
-    if (pickLevel === 1) {
-      const keys = list.level1;
-      if (!effect.schools?.length) return keys;
-      const schools = new Set(effect.schools.map((school) => school.trim().toLowerCase()));
-      return keys.filter((key) => {
-        const spell = SPELLS.find((entry) => entry.key === key);
-        return spell ? schools.has(spell.school.trim().toLowerCase()) : false;
-      });
-    }
-    if (pickLevel === 2) return list.level2 ?? [];
-    if (pickLevel === 3) return list.level3 ?? [];
-    return [];
+    return classListPickOptions(classSpellListFor(resolvedSpellList), pickLevel, effect.schools);
   }
   return spellsAtLevel(pickLevel, effect.schools, effect.ritualOnly);
 }
