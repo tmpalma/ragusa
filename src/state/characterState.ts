@@ -128,26 +128,16 @@ import {
 } from "../domain/spellSelection";
 import { characterSpellcastingSlots, pactMagicPoolFromClassLevels } from "../domain/spellProgression";
 import { effectiveSpellListClassKey } from "../domain/spellcasting";
-import { applyHitPointMaxBonus, clearHitPointMaxBonus } from "../domain/hitPointMaxBonus";
 import {
-  applyDamageToCharacter,
-  applyTemporaryHitPointsGrant,
   clampTemporaryHitPointsRemaining,
-  clearTemporaryHitPoints,
 } from "../domain/temporaryHitPoints";
 import {
-  clampDeathSave,
   deathSavesClearedIfHealed,
 } from "../domain/deathSaves";
 import {
-  addCondition,
   initialConditionState,
-  removeCondition,
-  setConditionRounds,
-  setExhaustionLevel,
 } from "../domain/conditions";
 import { standardArrayForClass } from "../domain/standardArray";
-import { applyRest } from "../domain/rest";
 import {
   applyCompanionSummonPaymentRefund,
   buildCastSpellAvailabilityInputFromCharacter,
@@ -174,7 +164,6 @@ import {
   canEnterWildShape,
   clearWildShapeState,
   enterWildShapeState,
-  exitWildShapeIfUnconscious,
   initialWildShapeKnownForms,
   WILD_SHAPE_FEATURE_KEY,
   WILD_SHAPE_KNOWN_FORM_COUNT,
@@ -252,6 +241,7 @@ import { reduceBackgroundActions } from "./reducers/background";
 import { reduceOriginFeatActions, reduceGrantedFeatActions } from "./reducers/feats";
 import { reduceClassLevelActions } from "./reducers/classLevel";
 import { reduceEquipmentActions } from "./reducers/equipment";
+import { reduceVitalsActions } from "./reducers/vitals";
 
 export interface Currency {
   pp: number;
@@ -1965,7 +1955,7 @@ function arraysEqual(a: (string | null)[], b: (string | null)[]): boolean {
   return a.every((value, index) => value === b[index]);
 }
 
-function baseMaxHitPoints(state: Character): number | null {
+export function baseMaxHitPoints(state: Character): number | null {
   const classData = findByKey(CLASSES, state.classKey);
   if (!classData) return null;
   const speciesContributions = collectSpeciesFeatureContributions(
@@ -1984,28 +1974,28 @@ function baseMaxHitPoints(state: Character): number | null {
   );
 }
 
-function maxHitPoints(state: Character): number | null {
+export function maxHitPoints(state: Character): number | null {
   const base = baseMaxHitPoints(state);
   if (base == null) return null;
   return base + Math.max(0, Math.floor(state.hitPointMaxBonus ?? 0));
 }
 
-function clampCurrentHitPoints(value: number, max: number): number {
+export function clampCurrentHitPoints(value: number, max: number): number {
   return Math.min(Math.max(value, 0), max);
 }
 
-function maxHitDice(state: Character): number | null {
+export function maxHitDice(state: Character): number | null {
   if (!state.classKey) return null;
   return state.level;
 }
 
-function hitDiceMaxForState(state: Character): Record<number, number> {
+export function hitDiceMaxForState(state: Character): Record<number, number> {
   const levelPath = effectiveLevelPath(state);
   if (levelPath.length === 0) return {};
   return hitDiceMaxByDieFromLevelPath(levelPath, (classKey) => findByKey(CLASSES, classKey)?.hitDie ?? 0);
 }
 
-function clampCurrentHitDice(value: number, max: number): number {
+export function clampCurrentHitDice(value: number, max: number): number {
   return Math.min(Math.max(value, 0), max);
 }
 
@@ -2101,7 +2091,7 @@ export function applyLevelFromPath(state: Character, levelPath: string[], tableR
   return withMergedSkills(next, { classSkillPicksByClass });
 }
 
-function withDeathSavesClearedWhenHealed(
+export function withDeathSavesClearedWhenHealed(
   state: Character,
   currentHitPoints: number | null,
   max: number,
@@ -2489,204 +2479,10 @@ function reduceCharacter(state: Character, action: CharacterAction, tableRules: 
     reduceOriginFeatActions(state, action, tableRules) ??
     reduceGrantedFeatActions(state, action, tableRules) ??
     reduceClassLevelActions(state, action, tableRules) ??
-    reduceEquipmentActions(state, action, tableRules);
+    reduceEquipmentActions(state, action, tableRules) ??
+    reduceVitalsActions(state, action, tableRules);
   if (sliced) return sliced;
   switch (action.type) {
-    case "SET_CURRENT_HIT_POINTS": {
-      const max = maxHitPoints(state);
-      if (max == null) return state;
-      const current = state.currentHitPoints ?? max;
-      const value = clampCurrentHitPoints(Math.round(action.value), max);
-      if (value < current) {
-        const result = applyDamageToCharacter({
-          maxHitPoints: max,
-          currentHitPoints: state.currentHitPoints,
-          temporaryHitPointsMax: state.temporaryHitPointsMax,
-          temporaryHitPointsRemaining: state.temporaryHitPointsRemaining,
-          damage: current - value,
-        });
-        return exitWildShapeIfUnconscious(
-          withDeathSavesClearedWhenHealed(
-            {
-              ...state,
-              currentHitPoints: result.currentHitPoints,
-              temporaryHitPointsMax: result.temporaryHitPointsMax,
-              temporaryHitPointsRemaining: result.temporaryHitPointsRemaining,
-            },
-            result.currentHitPoints,
-            max,
-          ),
-          result.currentHitPoints,
-          max,
-        );
-      }
-      const nextHp = value === max ? null : value;
-      return exitWildShapeIfUnconscious(
-        withDeathSavesClearedWhenHealed({ ...state, currentHitPoints: nextHp }, nextHp, max),
-        nextHp,
-        max,
-      );
-    }
-    case "SET_DEATH_SAVES": {
-      const successes =
-        action.successes != null ? clampDeathSave(action.successes) : state.deathSaveSuccesses;
-      const failures =
-        action.failures != null ? clampDeathSave(action.failures) : state.deathSaveFailures;
-      if (successes === state.deathSaveSuccesses && failures === state.deathSaveFailures) {
-        return state;
-      }
-      return { ...state, deathSaveSuccesses: successes, deathSaveFailures: failures };
-    }
-    case "ADD_CONDITION": {
-      const next = addCondition(state, action.conditionKey);
-      return next ? { ...state, ...next } : state;
-    }
-    case "REMOVE_CONDITION": {
-      const next = removeCondition(state, action.conditionKey);
-      return next ? { ...state, ...next } : state;
-    }
-    case "SET_CONDITION_ROUNDS": {
-      const next = setConditionRounds(state, action.conditionKey, action.value);
-      return next ? { ...state, ...next } : state;
-    }
-    case "SET_EXHAUSTION_LEVEL": {
-      const next = setExhaustionLevel(state, action.value);
-      return next ? { ...state, ...next } : state;
-    }
-    case "SET_HEROIC_INSPIRATION": {
-      const value = Math.max(0, Math.min(1, Math.round(action.value)));
-      if (value === state.heroicInspiration) return state;
-      return { ...state, heroicInspiration: value };
-    }
-    case "APPLY_DAMAGE": {
-      const max = maxHitPoints(state);
-      if (max == null) return state;
-      const damage = Math.max(0, Math.floor(action.amount));
-      if (damage <= 0) return state;
-      const result = applyDamageToCharacter({
-        maxHitPoints: max,
-        currentHitPoints: state.currentHitPoints,
-        temporaryHitPointsMax: state.temporaryHitPointsMax,
-        temporaryHitPointsRemaining: state.temporaryHitPointsRemaining,
-        damage,
-      });
-      const nextHp = result.currentHitPoints;
-      return exitWildShapeIfUnconscious(
-        {
-          ...state,
-          currentHitPoints: nextHp,
-          temporaryHitPointsMax: result.temporaryHitPointsMax,
-          temporaryHitPointsRemaining: result.temporaryHitPointsRemaining,
-        },
-        nextHp,
-        max,
-      );
-    }
-    case "SET_TEMPORARY_HIT_POINTS": {
-      if (action.max == null) {
-        return { ...state, ...clearTemporaryHitPoints() };
-      }
-      const max = Math.floor(action.max);
-      if (max <= 0) {
-        return { ...state, ...clearTemporaryHitPoints() };
-      }
-      const remainingRaw = action.remaining ?? max;
-      const remaining = clampTemporaryHitPointsRemaining(max, remainingRaw);
-      if (remaining <= 0) {
-        return { ...state, ...clearTemporaryHitPoints() };
-      }
-      return {
-        ...state,
-        temporaryHitPointsMax: max,
-        temporaryHitPointsRemaining: remaining,
-      };
-    }
-    case "APPLY_TEMPORARY_HIT_POINTS_GRANT": {
-      const tempHp = applyTemporaryHitPointsGrant(
-        {
-          temporaryHitPointsMax: state.temporaryHitPointsMax,
-          temporaryHitPointsRemaining: state.temporaryHitPointsRemaining,
-        },
-        action.amount,
-      );
-      return {
-        ...state,
-        temporaryHitPointsMax: tempHp.temporaryHitPointsMax,
-        temporaryHitPointsRemaining: tempHp.temporaryHitPointsRemaining,
-      };
-    }
-    case "APPLY_HIT_POINT_MAX_BONUS": {
-      const base = baseMaxHitPoints(state);
-      if (base == null) return state;
-      const result = applyHitPointMaxBonus({
-        baseMaxHitPoints: base,
-        currentBonus: state.hitPointMaxBonus,
-        newBonus: action.amount,
-        currentHitPoints: state.currentHitPoints,
-      });
-      if (
-        result.hitPointMaxBonus === state.hitPointMaxBonus &&
-        result.currentHitPoints === state.currentHitPoints
-      ) {
-        return state;
-      }
-      return withDeathSavesClearedWhenHealed(
-        {
-          ...state,
-          hitPointMaxBonus: result.hitPointMaxBonus,
-          currentHitPoints: result.currentHitPoints,
-        },
-        result.currentHitPoints,
-        base + result.hitPointMaxBonus,
-      );
-    }
-    case "CLEAR_HIT_POINT_MAX_BONUS": {
-      const base = baseMaxHitPoints(state);
-      if (base == null || state.hitPointMaxBonus <= 0) return state;
-      const result = clearHitPointMaxBonus({
-        baseMaxHitPoints: base,
-        currentBonus: state.hitPointMaxBonus,
-        currentHitPoints: state.currentHitPoints,
-      });
-      return withDeathSavesClearedWhenHealed(
-        {
-          ...state,
-          hitPointMaxBonus: result.hitPointMaxBonus,
-          currentHitPoints: result.currentHitPoints,
-        },
-        result.currentHitPoints,
-        base,
-      );
-    }
-    case "SET_CURRENT_HIT_DICE": {
-      const max = maxHitDice(state);
-      if (max == null) return state;
-      const value = clampCurrentHitDice(Math.round(action.value), max);
-      const next: Character = { ...state, currentHitDice: value === max ? null : value };
-      const maxByDie = hitDiceMaxForState(state);
-      const dice = Object.keys(maxByDie).map(Number);
-      if (dice.length === 1) {
-        const die = dice[0];
-        next.hitDiceRemaining = { ...state.hitDiceRemaining, [die]: value === max ? null : value };
-      }
-      return next;
-    }
-    case "SET_HIT_DICE_REMAINING": {
-      const maxByDie = hitDiceMaxForState(state);
-      const max = maxByDie[action.die];
-      if (max == null) return state;
-      const value = clampCurrentHitDice(Math.round(action.value), max);
-      const hitDiceRemaining = {
-        ...state.hitDiceRemaining,
-        [action.die]: value === max ? null : value,
-      };
-      const next: Character = { ...state, hitDiceRemaining };
-      const dice = Object.keys(maxByDie).map(Number);
-      if (dice.length === 1 && dice[0] === action.die) {
-        next.currentHitDice = value === max ? null : value;
-      }
-      return next;
-    }
     case "ADD_CANTRIP_PICK": {
       if (isMulticlassCharacter(state)) return state;
       const limits = spellPickLimits(state);
@@ -3278,8 +3074,6 @@ function reduceCharacter(state: Character, action: CharacterAction, tableRules: 
         };
       });
     }
-    case "APPLY_REST":
-      return applyRest(state, action.kind);
     default:
       return state;
   }
