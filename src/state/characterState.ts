@@ -106,7 +106,6 @@ import {
   mergedClassSkillPickSlots,
 } from "../domain/skillPicks";
 import { resolveSkillPickConflicts } from "../domain/skillConflicts";
-import { canAddLanguagePick, isValidLanguageKey } from "../domain/languagePicks";
 import { retainValidLanguagePicks } from "../domain/languageGrants";
 import {
   applyToolPick,
@@ -237,7 +236,6 @@ import {
 import {
   isEnspelledVariantKey,
   isValidEnspelledSpellPick,
-  pruneEnspelledSpellPicks,
 } from "../domain/enspelledVariants";
 import {
   magicItemChargeMax,
@@ -316,6 +314,7 @@ export interface CharacterArmor {
 
 export type { CurrencyDenomination } from "../data/types";
 import type { CurrencyDenomination } from "../data/types";
+import { reduceLifecycleActions } from "./reducers/lifecycle";
 
 export interface Currency {
   pp: number;
@@ -2547,28 +2546,10 @@ function withUpdatedSkills(
 }
 
 function reduceCharacter(state: Character, action: CharacterAction, tableRules: TableRules): Character {
+  const sliced =
+    reduceLifecycleActions(state, action, tableRules);
+  if (sliced) return sliced;
   switch (action.type) {
-    case "LOAD_CHARACTER":
-      return syncCharacterLevelAliases({
-        ...action.character,
-        speciesCantripSwapAvailable: action.character.speciesCantripSwapAvailable ?? {},
-        skillConflictNotice: null,
-        enspelledSpellPicks: pruneEnspelledSpellPicks(
-          action.character.enspelledSpellPicks ?? {},
-          action.character.weapons,
-          action.character.armor,
-        ),
-      });
-    case "NEW_CHARACTER":
-      return reduceCharacter(
-        state,
-        { type: "LOAD_CHARACTER", character: structuredClone(INITIAL_CHARACTER) },
-        tableRules,
-      );
-    case "CLEAR_SKILL_CONFLICT_NOTICE":
-      return state.skillConflictNotice == null ? state : { ...state, skillConflictNotice: null };
-    case "SET_NAME":
-      return { ...state, name: action.value };
     case "SET_SPECIES": {
       const contributions = collectSpeciesFeatureContributions(
         findByKey(SPECIES, action.key),
@@ -3317,10 +3298,6 @@ function reduceCharacter(state: Character, action: CharacterAction, tableRules: 
           : levelPathFromClassKeyAndLevel(state.classKey, state.level - 1);
       return applyLevelFromPath(state, nextPath, tableRules);
     }
-    case "SET_EXPERIENCE_POINTS": {
-      if (!Number.isInteger(action.value) || action.value < 0) return state;
-      return { ...state, experiencePoints: action.value };
-    }
     case "SET_SUBCLASS": {
       const targetClassKey = action.classKey ?? state.classKey;
       if (!targetClassKey) return state;
@@ -3655,32 +3632,6 @@ function reduceCharacter(state: Character, action: CharacterAction, tableRules: 
       if (!expertiseSkillPicks) return state;
       return withMergedSkills(state, { expertiseSkillPicks });
     }
-    case "SET_BACKSTORY":
-      return { ...state, backstory: action.value };
-    case "ADD_LANGUAGE_PICK": {
-      if (!isValidLanguageKey(action.languageKey)) return state;
-      if (!canAddLanguagePick(state, action.languageKey)) return state;
-      return { ...state, languagePicks: [...state.languagePicks, action.languageKey] };
-    }
-    case "REMOVE_LANGUAGE_PICK": {
-      if (!state.languagePicks.includes(action.languageKey as LanguageId)) return state;
-      return {
-        ...state,
-        languagePicks: state.languagePicks.filter((key) => key !== action.languageKey),
-      };
-    }
-    case "SET_ALIGNMENT":
-      return {
-        ...state,
-        alignmentKey: action.key,
-        alignmentDescription: state.alignmentDescriptionTouched
-          ? state.alignmentDescription
-          : action.defaultDescription,
-      };
-    case "SET_DEITY":
-      return { ...state, deityKey: action.key };
-    case "SET_ALIGNMENT_DESCRIPTION":
-      return { ...state, alignmentDescription: action.value, alignmentDescriptionTouched: true };
     case "SET_ABILITY_SCORE":
       return {
         ...state,
@@ -4859,26 +4810,6 @@ function reduceCharacter(state: Character, action: CharacterAction, tableRules: 
     }
     case "APPLY_REST":
       return applyRest(state, action.kind);
-    case "SET_CURRENCY": {
-      const value = Number.isFinite(action.value) ? Math.max(0, Math.floor(action.value)) : 0;
-      if (state.currency[action.denomination] === value) return state;
-      return { ...state, currency: { ...state.currency, [action.denomination]: value } };
-    }
-    case "ADD_INVENTORY_ITEM": {
-      const name = action.name.trim();
-      if (!name) return state;
-      if (!Number.isFinite(action.weightLb) || action.weightLb < 0) return state;
-      if (!Number.isFinite(action.cost.amount) || action.cost.amount < 0) return state;
-      return {
-        ...state,
-        inventoryItems: [
-          ...state.inventoryItems,
-          { id: action.id, name, weightLb: action.weightLb, cost: action.cost },
-        ],
-      };
-    }
-    case "REMOVE_INVENTORY_ITEM":
-      return { ...state, inventoryItems: state.inventoryItems.filter((item) => item.id !== action.id) };
     default:
       return state;
   }
