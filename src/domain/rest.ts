@@ -41,6 +41,30 @@ function limitedUseRestRecovery(
   return effectiveRestRecovery(feature.restRecovery);
 }
 
+/** Returns `uses` unchanged when `value` already matches; `undefined` removes the key (back to full). */
+function withUseValue(
+  uses: Record<string, number>,
+  key: string,
+  value: number | undefined,
+): Record<string, number> {
+  if (value === undefined) {
+    if (!(key in uses)) return uses;
+    const { [key]: _removed, ...rest } = uses;
+    return rest;
+  }
+  return uses[key] === value ? uses : { ...uses, [key]: value };
+}
+
+function shortRestUseValue(
+  uses: Record<string, number>,
+  tracker: UseTracker,
+  recovery: RestRecovery,
+): number | undefined {
+  if (recovery === "short") return undefined;
+  const newRemaining = Math.min(tracker.maxUses, (uses[tracker.featureKey] ?? tracker.maxUses) + 1);
+  return newRemaining === tracker.maxUses ? undefined : newRemaining;
+}
+
 function restoreUsesOnShortRest(
   uses: Record<string, number>,
   trackers: UseTracker[],
@@ -48,48 +72,13 @@ function restoreUsesOnShortRest(
 ): Record<string, number> {
   const featureByKey = new Map(features.map((feature) => [feature.key, feature]));
   let next = uses;
-  let changed = false;
-
   for (const tracker of trackers) {
     const feature = featureByKey.get(tracker.featureKey);
     if (!feature?.limitedUses) continue;
-
     const recovery = limitedUseRestRecovery(feature, features);
     if (recovery === "long") continue;
-
-    const currentRemaining = next[tracker.featureKey] ?? tracker.maxUses;
-
-    if (recovery === "short") {
-      if (tracker.featureKey in next) {
-        if (!changed) {
-          next = { ...uses };
-          changed = true;
-        }
-        const { [tracker.featureKey]: _removed, ...rest } = next;
-        next = rest;
-      }
-      continue;
-    }
-
-    const newRemaining = Math.min(tracker.maxUses, currentRemaining + 1);
-    if (newRemaining === tracker.maxUses) {
-      if (tracker.featureKey in next) {
-        if (!changed) {
-          next = { ...uses };
-          changed = true;
-        }
-        const { [tracker.featureKey]: _removed, ...rest } = next;
-        next = rest;
-      }
-    } else if (next[tracker.featureKey] !== newRemaining) {
-      if (!changed) {
-        next = { ...uses };
-        changed = true;
-      }
-      next = { ...next, [tracker.featureKey]: newRemaining };
-    }
+    next = withUseValue(next, tracker.featureKey, shortRestUseValue(next, tracker, recovery));
   }
-
   return next;
 }
 
@@ -161,160 +150,129 @@ function restoreAllHitDiceOnLongRest(character: Character): Partial<Character> |
   return updates;
 }
 
-export function applyRest(input: Character, kind: RestKind): Character {
-  let character = input;
-  if (character.concentrationSpellKey != null) {
-    character = { ...character, concentrationSpellKey: null, concentrationRoundsRemaining: null };
+type RecordField = {
+  [K in keyof Character]: Character[K] extends Record<string, unknown> ? K : never;
+}[keyof Character];
+
+/** Per-rest counters that a Long Rest clears back to full. */
+const LONG_REST_CLEARED_RECORDS = [
+  "classFeatureUses",
+  "speciesFeatureUses",
+  "spellSlotRemaining",
+  "createdSpellSlots",
+  "featSpellUses",
+  "equipmentRestUsesRemaining",
+  "classFeaturePoolRemaining",
+] as const satisfies readonly RecordField[];
+
+function longRestClearedRecords(character: Character): Partial<Character>[] {
+  return LONG_REST_CLEARED_RECORDS.filter((field) => Object.keys(character[field]).length > 0).map(
+    (field) => ({ [field]: {} }),
+  );
+}
+
+function longRestVitalsPatches(character: Character): (Partial<Character> | null)[] {
+  const hasTemporaryHitPoints =
+    character.temporaryHitPointsMax != null || character.temporaryHitPointsRemaining != null;
+  return [
+    character.currentHitPoints == null ? null : { currentHitPoints: null },
+    character.hitPointMaxBonus > 0 ? { hitPointMaxBonus: 0 } : null,
+    character.wildShapeActiveFormKey == null ? null : { wildShapeActiveFormKey: null },
+    hasTemporaryHitPoints ? { temporaryHitPointsMax: null, temporaryHitPointsRemaining: null } : null,
+    restoreAllHitDiceOnLongRest(character),
+    hasDeathSaveMarks(character) ? clearDeathSaves() : null,
+    reduceExhaustionAfterLongRest(character),
+    character.pactSlotRemaining === null ? null : { pactSlotRemaining: null },
+  ];
+}
+
+function speciesCantripSwapPatch(character: Character): Partial<Character> | null {
+  const derived = computeDerivedStats(character);
+  const cantripChoiceKeys = activeSpeciesCantripChoiceKeys(
+    derived.speciesData,
+    character.speciesLineageKey,
+    character.level,
+  );
+  if (cantripChoiceKeys.length === 0) return null;
+  const speciesCantripSwapAvailable = { ...character.speciesCantripSwapAvailable };
+  for (const key of cantripChoiceKeys) {
+    speciesCantripSwapAvailable[key] = true;
   }
+  return { speciesCantripSwapAvailable };
+}
 
-  if (kind === "long") {
-    const updates: Partial<Character> = {};
-    let changed = false;
+function applyLongRest(character: Character): Character {
+  const patches = [
+    ...longRestClearedRecords(character),
+    ...longRestVitalsPatches(character),
+    resetExperimentalElixirPicks(character),
+    speciesCantripSwapPatch(character),
+  ].filter((patch): patch is Partial<Character> => patch != null);
+  const rested = patches.reduce<Character>((next, patch) => ({ ...next, ...patch }), character);
+  return applyTrackedCreaturesRest(rested, "long");
+}
 
-    if (Object.keys(character.classFeatureUses).length > 0) {
-      updates.classFeatureUses = {};
-      changed = true;
-    }
-    if (Object.keys(character.speciesFeatureUses).length > 0) {
-      updates.speciesFeatureUses = {};
-      changed = true;
-    }
-    if (character.currentHitPoints != null) {
-      updates.currentHitPoints = null;
-      changed = true;
-    }
-    if (character.hitPointMaxBonus > 0) {
-      updates.hitPointMaxBonus = 0;
-      changed = true;
-    }
-    if (character.wildShapeActiveFormKey != null) {
-      updates.wildShapeActiveFormKey = null;
-      changed = true;
-    }
-    if (character.temporaryHitPointsMax != null || character.temporaryHitPointsRemaining != null) {
-      updates.temporaryHitPointsMax = null;
-      updates.temporaryHitPointsRemaining = null;
-      changed = true;
-    }
-    const hitDiceRestore = restoreAllHitDiceOnLongRest(character);
-    if (hitDiceRestore) {
-      Object.assign(updates, hitDiceRestore);
-      changed = true;
-    }
-    if (hasDeathSaveMarks(character)) {
-      Object.assign(updates, clearDeathSaves());
-      changed = true;
-    }
-    const exhaustionUpdate = reduceExhaustionAfterLongRest(character);
-    if (exhaustionUpdate) {
-      Object.assign(updates, exhaustionUpdate);
-      changed = true;
-    }
-    if (Object.keys(character.spellSlotRemaining).length > 0) {
-      updates.spellSlotRemaining = {};
-      changed = true;
-    }
-    if (character.pactSlotRemaining !== null) {
-      updates.pactSlotRemaining = null;
-      changed = true;
-    }
-    if (Object.keys(character.createdSpellSlots).length > 0) {
-      updates.createdSpellSlots = {};
-      changed = true;
-    }
-    if (Object.keys(character.featSpellUses).length > 0) {
-      updates.featSpellUses = {};
-      changed = true;
-    }
-    if (Object.keys(character.equipmentRestUsesRemaining).length > 0) {
-      updates.equipmentRestUsesRemaining = {};
-      changed = true;
-    }
-    if (Object.keys(character.classFeaturePoolRemaining).length > 0) {
-      updates.classFeaturePoolRemaining = {};
-      changed = true;
-    }
-    const elixirReset = resetExperimentalElixirPicks(character);
-    if (elixirReset) {
-      Object.assign(updates, elixirReset);
-      changed = true;
-    }
-
-    const derived = computeDerivedStats(character);
-    const cantripChoiceKeys = activeSpeciesCantripChoiceKeys(
-      derived.speciesData,
-      character.speciesLineageKey,
-      character.level,
-    );
-    if (cantripChoiceKeys.length > 0) {
-      const speciesCantripSwapAvailable = { ...character.speciesCantripSwapAvailable };
-      for (const key of cantripChoiceKeys) {
-        speciesCantripSwapAvailable[key] = true;
-      }
-      updates.speciesCantripSwapAvailable = speciesCantripSwapAvailable;
-      changed = true;
-    }
-
-    const rested = changed ? { ...character, ...updates } : character;
-    return applyTrackedCreaturesRest(rested, kind);
-  }
-
-  if (kind === "short") {
-    const derived = computeDerivedStats(character);
-    const classTrackers = derived.classData
-      ? buildClassFeatureUseTrackers(
-          derived.classData,
-          character.level,
-          derived.abilityModifiers,
-          findSubclass(character.classKey, character.subclassKey),
-        )
-      : [];
-    const speciesTrackers = derived.speciesData
-      ? buildSpeciesFeatureUseTrackers(
-          derived.speciesData,
-          character.speciesLineageKey,
-          character.level,
-          derived.abilityModifiers,
-        )
-      : [];
-
-    const nextClassUses = restoreUsesOnShortRest(
-      character.classFeatureUses,
-      classTrackers,
-      derived.activeClassFeatures,
-    );
-    const nextSpeciesUses = restoreUsesOnShortRest(
+function shortRestFeatureUses(character: Character): Pick<Character, "classFeatureUses" | "speciesFeatureUses"> {
+  const derived = computeDerivedStats(character);
+  const classTrackers = derived.classData
+    ? buildClassFeatureUseTrackers(
+        derived.classData,
+        character.level,
+        derived.abilityModifiers,
+        findSubclass(character.classKey, character.subclassKey),
+      )
+    : [];
+  const speciesTrackers = derived.speciesData
+    ? buildSpeciesFeatureUseTrackers(
+        derived.speciesData,
+        character.speciesLineageKey,
+        character.level,
+        derived.abilityModifiers,
+      )
+    : [];
+  return {
+    classFeatureUses: restoreUsesOnShortRest(character.classFeatureUses, classTrackers, derived.activeClassFeatures),
+    speciesFeatureUses: restoreUsesOnShortRest(
       character.speciesFeatureUses,
       speciesTrackers,
       derived.activeSpeciesFeatures,
-    );
+    ),
+  };
+}
 
-    const pactSlotsRestore = restorePactSlotsOnShortRest(character);
-    const nextFeatUses = restoreFeatUsesOnShortRest(character);
-    const nextEquipmentRestUses = restoreEquipmentRestUsesOnShortRest(character);
+function applyShortRest(character: Character): Character {
+  const { classFeatureUses, speciesFeatureUses } = shortRestFeatureUses(character);
+  const pactSlotsRestore = restorePactSlotsOnShortRest(character);
+  const featSpellUses = restoreFeatUsesOnShortRest(character);
+  const equipmentRestUsesRemaining = restoreEquipmentRestUsesOnShortRest(character);
 
-    if (
-      nextClassUses === character.classFeatureUses &&
-      nextSpeciesUses === character.speciesFeatureUses &&
-      !pactSlotsRestore &&
-      nextFeatUses === character.featSpellUses &&
-      nextEquipmentRestUses === character.equipmentRestUsesRemaining
-    ) {
-      return applyTrackedCreaturesRest(character, kind);
-    }
+  const unchanged =
+    classFeatureUses === character.classFeatureUses &&
+    speciesFeatureUses === character.speciesFeatureUses &&
+    !pactSlotsRestore &&
+    featSpellUses === character.featSpellUses &&
+    equipmentRestUsesRemaining === character.equipmentRestUsesRemaining;
+  if (unchanged) return applyTrackedCreaturesRest(character, "short");
 
-    const rested = {
+  return applyTrackedCreaturesRest(
+    {
       ...character,
-      classFeatureUses: nextClassUses,
-      speciesFeatureUses: nextSpeciesUses,
-      ...(nextFeatUses !== character.featSpellUses ? { featSpellUses: nextFeatUses } : {}),
-      ...(nextEquipmentRestUses !== character.equipmentRestUsesRemaining
-        ? { equipmentRestUsesRemaining: nextEquipmentRestUses }
-        : {}),
+      classFeatureUses,
+      speciesFeatureUses,
+      featSpellUses,
+      equipmentRestUsesRemaining,
       ...(pactSlotsRestore ?? {}),
-    };
-    return applyTrackedCreaturesRest(rested, kind);
-  }
+    },
+    "short",
+  );
+}
 
+export function applyRest(input: Character, kind: RestKind): Character {
+  const character =
+    input.concentrationSpellKey == null
+      ? input
+      : { ...input, concentrationSpellKey: null, concentrationRoundsRemaining: null };
+  if (kind === "long") return applyLongRest(character);
+  if (kind === "short") return applyShortRest(character);
   return character;
 }
