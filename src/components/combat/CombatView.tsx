@@ -377,8 +377,8 @@ function CombatSessionPane({ variant }: { variant: CombatSessionVariant }) {
   );
 
   const featSpellUseTrackers = useMemo(
-    () => buildFeatSpellUseTrackers({ activeFeatKeys, featChoicesFor }),
-    [activeFeatKeys, featChoicesFor],
+    () => buildFeatSpellUseTrackers({ activeFeatKeys, featChoicesFor, proficiencyBonus: derived.proficiencyBonus }),
+    [activeFeatKeys, featChoicesFor, derived.proficiencyBonus],
   );
 
   const featSpellUseBySpellKey = useMemo(() => {

@@ -1227,7 +1227,7 @@ function retainClassGrantedFeatsForLevel(
     if (!featKey) continue;
     classGrantedFeats[grantLevel] = featKey;
     classGrantedFeatChoices[grantLevel] =
-      state.classGrantedFeatChoices[grantLevel] ?? initialFeatChoicesForFeat(featKey);
+      state.classGrantedFeatChoices[grantLevel] ?? initialFeatChoicesForFeat(featKey, proficiencyBonusForLevel(level));
   }
   return { classGrantedFeats, classGrantedFeatChoices };
 }
@@ -1443,6 +1443,7 @@ function maxFeatUsesForStorageKey(state: Character, storageKey: string): number 
   const spellTrackers = buildFeatSpellUseTrackers({
     activeFeatKeys: activeFeatKeys(state),
     featChoicesFor: featChoicesResolver(state),
+    proficiencyBonus: proficiencyBonusForLevel(state.level),
   });
   const spellTracker = spellTrackers.find((entry) => entry.storageKey === storageKey);
   if (spellTracker) return spellTracker.maxUses;
@@ -1461,6 +1462,7 @@ function pruneFeatSpellUses(state: Character): Record<string, number> {
   const spellTrackers = buildFeatSpellUseTrackers({
     activeFeatKeys: activeFeatKeys(state),
     featChoicesFor: featChoicesResolver(state),
+    proficiencyBonus: proficiencyBonusForLevel(state.level),
   });
   const useTrackers = buildFeatUseTrackers({
     activeFeatKeys: activeFeatKeys(state),
@@ -1514,7 +1516,7 @@ function withPrunedFeatSpellUses(state: Character): Character {
 
 function featChoicesForSpellPickSource(state: Character, featKey: string, source?: FeatSource) {
   const choices = source ? featChoicesForSlot(state, source) : featChoicesResolver(state)(featKey);
-  return padFeatChoicesForFeat(choices, featKey);
+  return padFeatChoicesForFeat(choices, featKey, proficiencyBonusForLevel(state.level));
 }
 
 function allowedFeatCantripOptions(
@@ -2741,7 +2743,7 @@ function reduceCharacter(state: Character, action: CharacterAction, tableRules: 
       if (state.featTouched) return withValidLanguagePicks(withUpdatedSkills(state, patch, { extra: toolExtra }));
       const featKey = suggestedFeatKey(nextBackground);
       if (state.featKey === featKey) return withValidLanguagePicks(withUpdatedSkills(state, patch, { extra: toolExtra }));
-      const featChoices = initialFeatChoicesForFeat(featKey);
+      const featChoices = initialFeatChoicesForFeat(featKey, proficiencyBonusForLevel(state.level));
       return withValidLanguagePicks(
         withUpdatedSkills(state, { ...patch, featChoices }, { extra: { featKey, featChoices, ...toolExtra } }),
       );
@@ -2764,14 +2766,14 @@ function reduceCharacter(state: Character, action: CharacterAction, tableRules: 
     }
     case "SET_FEAT": {
       if (state.featKey === action.key && state.featTouched) return state;
-      const featChoices = initialFeatChoicesForFeat(action.key);
+      const featChoices = initialFeatChoicesForFeat(action.key, proficiencyBonusForLevel(state.level));
       const next = withUpdatedSkills(state, { featChoices }, { extra: { featKey: action.key, featTouched: true, featChoices } });
       return withPrunedFeatSpellUses(next);
     }
     case "SET_EXTRA_FEAT": {
       if (humanVersatileFeatCount(state.speciesKey, state.level) === 0) return state;
       const extraFeats = action.key ? [action.key] : [];
-      const extraFeatChoices = action.key ? [initialFeatChoicesForFeat(action.key)] : [];
+      const extraFeatChoices = action.key ? [initialFeatChoicesForFeat(action.key, proficiencyBonusForLevel(state.level))] : [];
       if (
         state.extraFeats.length === extraFeats.length &&
         state.extraFeats.every((key, index) => key === extraFeats[index])
@@ -2848,7 +2850,7 @@ function reduceCharacter(state: Character, action: CharacterAction, tableRules: 
     }
     case "SET_FEAT_CANTRIP_PICK": {
       if (!state.featKey) return state;
-      const paddedChoices = padFeatChoicesForFeat(state.featChoices, state.featKey);
+      const paddedChoices = padFeatChoicesForFeat(state.featChoices, state.featKey, proficiencyBonusForLevel(state.level));
       const allowed = allowedFeatCantripOptions(state, state.featKey, action.index, { kind: "origin" });
       const cantripPicks = applySpellPick(paddedChoices.cantripPicks, action.index, action.spellKey, allowed);
       if (!cantripPicks) return state;
@@ -2857,7 +2859,7 @@ function reduceCharacter(state: Character, action: CharacterAction, tableRules: 
     }
     case "SET_FEAT_SPELL_PICK": {
       if (!state.featKey) return state;
-      const paddedChoices = padFeatChoicesForFeat(state.featChoices, state.featKey);
+      const paddedChoices = padFeatChoicesForFeat(state.featChoices, state.featKey, proficiencyBonusForLevel(state.level));
       const allowed = allowedFeatLevel1Options(state, state.featKey, action.index, { kind: "origin" });
       const spellPicks = applySpellPick(paddedChoices.spellPicks, action.index, action.spellKey, allowed);
       if (!spellPicks) return state;
@@ -2895,6 +2897,7 @@ function reduceCharacter(state: Character, action: CharacterAction, tableRules: 
       const currentChoices = padFeatChoicesForFeat(
         state.extraFeatChoices[action.featIndex] ?? EMPTY_FEAT_CHOICES,
         featKey,
+        proficiencyBonusForLevel(state.level),
       );
       const allowed = allowedFeatCantripOptions(state, featKey, action.pickIndex, {
         kind: "versatile",
@@ -2913,6 +2916,7 @@ function reduceCharacter(state: Character, action: CharacterAction, tableRules: 
       const currentChoices = padFeatChoicesForFeat(
         state.extraFeatChoices[action.featIndex] ?? EMPTY_FEAT_CHOICES,
         featKey,
+        proficiencyBonusForLevel(state.level),
       );
       const allowed = allowedFeatLevel1Options(state, featKey, action.pickIndex, {
         kind: "versatile",
@@ -3006,7 +3010,7 @@ function reduceCharacter(state: Character, action: CharacterAction, tableRules: 
       if (!collectClassFeatureContributions(state.classKey, state.level).hasFightingStyleFeature) return state;
       if (action.key === state.fightingStyleFeatKey) return state;
       if (action.key != null && !isFightingStyleFeatAllowedForClass(state.classKey, action.key)) return state;
-      const fightingStyleFeatChoices = initialFeatChoicesForFeat(action.key);
+      const fightingStyleFeatChoices = initialFeatChoicesForFeat(action.key, proficiencyBonusForLevel(state.level));
       return withPrunedFeatSpellUses({ ...state, fightingStyleFeatKey: action.key, fightingStyleFeatChoices });
     }
     case "SET_FIGHTING_STYLE_FEAT_SPELLCASTING_ABILITY": {
@@ -3052,7 +3056,7 @@ function reduceCharacter(state: Character, action: CharacterAction, tableRules: 
       const classGrantedFeatChoices = { ...state.classGrantedFeatChoices };
       if (action.key) {
         classGrantedFeats[action.level] = action.key;
-        classGrantedFeatChoices[action.level] = initialFeatChoicesForFeat(action.key);
+        classGrantedFeatChoices[action.level] = initialFeatChoicesForFeat(action.key, proficiencyBonusForLevel(state.level));
       } else {
         delete classGrantedFeats[action.level];
         delete classGrantedFeatChoices[action.level];
@@ -3115,6 +3119,7 @@ function reduceCharacter(state: Character, action: CharacterAction, tableRules: 
       const currentChoices = padFeatChoicesForFeat(
         state.classGrantedFeatChoices[action.level] ?? EMPTY_FEAT_CHOICES,
         featKey,
+        proficiencyBonusForLevel(state.level),
       );
       const allowed = allowedFeatCantripOptions(state, featKey, action.pickIndex, {
         kind: "classGrant",
@@ -3135,6 +3140,7 @@ function reduceCharacter(state: Character, action: CharacterAction, tableRules: 
       const currentChoices = padFeatChoicesForFeat(
         state.classGrantedFeatChoices[action.level] ?? EMPTY_FEAT_CHOICES,
         featKey,
+        proficiencyBonusForLevel(state.level),
       );
       const allowed = allowedFeatLevel1Options(state, featKey, action.pickIndex, {
         kind: "classGrant",

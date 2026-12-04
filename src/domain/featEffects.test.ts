@@ -25,10 +25,13 @@ import {
   validateAbilityIncreases,
   featMechanicsSummary,
   EMPTY_FEAT_CHOICES,
+  featGrantSpellsEffects,
+  padFeatChoicesForFeat,
 } from "./featEffects";
 import { buildCombatActions } from "./combatActions";
 import { applyRest } from "./rest";
-import { buildFeatGrantedSpells } from "./spellSelection";
+import { allRitualLevel1SpellKeys, buildFeatGrantedSpells } from "./spellSelection";
+import { featSpellPickSlotCount } from "./featGrantSpells";
 import { evaluateFeatPrerequisites } from "./featPrerequisites";
 import { computeInitiative } from "./initiative";
 import { computeArmorClass } from "./armorClass";
@@ -584,6 +587,7 @@ describe("Magic Initiate feats", () => {
     const granted = buildFeatGrantedSpells({
       activeFeatKeys: ["magic-initiate-wizard"],
       featChoicesFor: () => choices,
+      proficiencyBonus: 2,
     });
     expect(granted).toHaveLength(3);
     expect(granted.every((entry) => entry.source === "feat" && entry.locked)).toBe(true);
@@ -591,6 +595,7 @@ describe("Magic Initiate feats", () => {
     const trackers = buildFeatSpellUseTrackers({
       activeFeatKeys: ["magic-initiate-wizard"],
       featChoicesFor: () => choices,
+      proficiencyBonus: 2,
     });
     expect(trackers).toHaveLength(1);
     expect(trackers[0]?.spellKey).toBe("burning-hands");
@@ -605,6 +610,7 @@ describe("Magic Initiate feats", () => {
     const trackers = buildFeatSpellUseTrackers({
       activeFeatKeys: ["magic-initiate-wizard", "magic-connoisseur"],
       featChoicesFor: (featKey) => (featKey === "magic-connoisseur" ? choices : EMPTY_FEAT_CHOICES),
+      proficiencyBonus: 2,
     });
     expect(trackers.map((tracker) => tracker.spellKey).sort(compareCodeUnits)).toEqual(["misty-step", "shield"]);
   });
@@ -780,5 +786,35 @@ describe("origin and PHB feat mechanics", () => {
     expect(character.featSpellUses.lucky).toBe(0);
     const rested = applyRest(character, "long");
     expect(rested.featSpellUses.lucky).toBeUndefined();
+  });
+});
+
+describe("Ritual Caster scales with proficiency bonus", () => {
+  const ritualEffect = featGrantSpellsEffects("ritual-caster")[0];
+
+  it("sizes ritual picks from the proficiency bonus", () => {
+    expect(ritualEffect).toBeDefined();
+    expect(featSpellPickSlotCount(ritualEffect, 2)).toBe(2);
+    expect(featSpellPickSlotCount(ritualEffect, 3)).toBe(3);
+    expect(initialFeatChoicesForFeat("ritual-caster").spellPicks).toHaveLength(2);
+    expect(initialFeatChoicesForFeat("ritual-caster", 3).spellPicks).toHaveLength(3);
+  });
+
+  it("pads stored picks when the proficiency bonus grows", () => {
+    const stored = initialFeatChoicesForFeat("ritual-caster", 2);
+    expect(padFeatChoicesForFeat(stored, "ritual-caster", 4).spellPicks).toHaveLength(4);
+    expect(padFeatChoicesForFeat(stored, "ritual-caster")).toBe(stored);
+  });
+
+  it("grants only as many rituals as the proficiency bonus allows", () => {
+    const rituals = allRitualLevel1SpellKeys().slice(0, 3);
+    expect(rituals).toHaveLength(3);
+    const choices = { ...EMPTY_FEAT_CHOICES, spellcastingAbility: "int" as const, spellPicks: rituals };
+    const grantedKeys = (proficiencyBonus: number) =>
+      buildFeatGrantedSpells({ activeFeatKeys: ["ritual-caster"], featChoicesFor: () => choices, proficiencyBonus })
+        .map((entry) => entry.spellKey)
+        .sort(compareCodeUnits);
+    expect(grantedKeys(2)).toEqual(rituals.slice(0, 2).sort(compareCodeUnits));
+    expect(grantedKeys(3)).toEqual([...rituals].sort(compareCodeUnits));
   });
 });

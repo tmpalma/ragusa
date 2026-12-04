@@ -22,7 +22,7 @@ import { BACKGROUND_FEAT_DEFINITIONS } from "./backgroundFeatDefinitions";
 import { POST2024_FEAT_DEFINITIONS } from "./post2024FeatDefinitions.js";
 import { applyPost2024FeatMechanics } from "./post2024FeatMechanics.js";
 import { abilityModifier } from "./modifiers";
-import { PROFICIENCY_BONUS, proficiencyBonusForLevel } from "./proficiency";
+import { proficiencyBonusForLevel } from "./proficiency";
 import { computeSpellcasting, type SpellcastingSummary } from "./spellcasting";
 import { weaponHasProperty } from "./weaponAttack";
 import {
@@ -570,7 +570,10 @@ export function findFeatDefinition(featKey: string): FeatDefinition | null {
   return FEAT_DEFINITION_BY_KEY.get(featKey) ?? null;
 }
 
-export function initialFeatChoicesForFeat(featKey: string | null): FeatChoices {
+export function initialFeatChoicesForFeat(
+  featKey: string | null,
+  proficiencyBonus: number = proficiencyBonusForLevel(1),
+): FeatChoices {
   if (!featKey) {
     return {
       ...EMPTY_FEAT_CHOICES,
@@ -616,7 +619,7 @@ export function initialFeatChoicesForFeat(featKey: string | null): FeatChoices {
     spellPicks: Array.from(
       {
         length: grantSpellsEffects.reduce(
-          (sum, effect) => sum + featSpellPickSlotCount(effect, PROFICIENCY_BONUS),
+          (sum, effect) => sum + featSpellPickSlotCount(effect, proficiencyBonus),
           0,
         ),
       },
@@ -1348,8 +1351,12 @@ export function featGrantedSpellKeysFromChoices(
   return keys;
 }
 
-export function padFeatChoicesForFeat(choices: FeatChoices, featKey: string): FeatChoices {
-  const initial = initialFeatChoicesForFeat(featKey);
+export function padFeatChoicesForFeat(
+  choices: FeatChoices,
+  featKey: string,
+  proficiencyBonus?: number,
+): FeatChoices {
+  const initial = initialFeatChoicesForFeat(featKey, proficiencyBonus);
   const cantripPicks = [...choices.cantripPicks];
   const spellPicks = [...choices.spellPicks];
   while (cantripPicks.length < initial.cantripPicks.length) cantripPicks.push(null);
@@ -1436,9 +1443,10 @@ export interface FeatSpellUseTracker {
 export function buildFeatSpellUseTrackers(input: {
   activeFeatKeys: string[];
   featChoicesFor: (featKey: string, slotIndex?: number) => FeatChoices;
+  proficiencyBonus: number;
 }): FeatSpellUseTracker[] {
   const trackers: FeatSpellUseTracker[] = [];
-  const proficiencyBonus = PROFICIENCY_BONUS;
+  const { proficiencyBonus } = input;
 
   for (const [index, featKey] of input.activeFeatKeys.entries()) {
     const grantEffects = featGrantSpellsEffects(featKey);

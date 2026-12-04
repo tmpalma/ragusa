@@ -14,6 +14,7 @@ import {
 } from "./featEffects";
 import { readFeatSpellUseCount } from "./featGrantSpells";
 import type { PactMagicPool } from "./spellProgression";
+import { proficiencyBonusForLevel } from "./proficiency";
 import { findSpellByKey, isPreparedRitualSpell, spellKeyFromName } from "./spellSelection";
 import {
   activeLimitedUseSpeciesFeatures,
@@ -251,6 +252,7 @@ export function buildSpellFreeCastSources(input: CastSpellAvailabilityInput): Sp
   const featTrackers = buildFeatSpellUseTrackers({
     activeFeatKeys: input.activeFeatKeys,
     featChoicesFor: input.featChoicesFor,
+    proficiencyBonus: proficiencyBonusForLevel(input.level),
   }).filter((tracker) => tracker.spellKey === spellKey);
 
   for (const tracker of featTrackers) {

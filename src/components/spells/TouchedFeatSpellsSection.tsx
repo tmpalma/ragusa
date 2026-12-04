@@ -10,7 +10,6 @@ import {
 import { dispatchFeatSpellPick } from "../../domain/featSpellPickDispatch";
 import { featSpellPickOptionsForEffect, featSpellPickSlotCount } from "../../domain/featGrantSpells";
 import { findActiveFeatSlot } from "../../domain/featSlots";
-import { PROFICIENCY_BONUS } from "../../domain/proficiency";
 import { localizedSpellPickerLabel, ownedSpellKeysForCharacter } from "../../domain/spellSelection";
 import { useLocale } from "../../i18n/LocaleContext";
 import { useCharacter } from "../../state/CharacterContext";
@@ -74,12 +73,12 @@ export function TouchedFeatSpellsSection({
         const slot = findActiveFeatSlot(character, featKey);
         if (!slot) return null;
 
-        const choices = padFeatChoicesForFeat(featChoicesFor(featKey), featKey);
+        const choices = padFeatChoicesForFeat(featChoicesFor(featKey), featKey, derived.proficiencyBonus);
         const grantEffects = featGrantSpellsEffects(featKey);
         const grantEffect = grantEffects[0];
         if (!grantEffect) return null;
 
-        const spellSlots = featSpellPickSlotCount(grantEffect, PROFICIENCY_BONUS);
+        const spellSlots = featSpellPickSlotCount(grantEffect, derived.proficiencyBonus);
         if (spellSlots === 0) return null;
 
         const pickLevel = grantEffect.spellLevel ?? 1;

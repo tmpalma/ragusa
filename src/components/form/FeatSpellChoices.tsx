@@ -22,7 +22,6 @@ import { useCharacter } from "../../state/CharacterContext";
 import { Combobox } from "./Combobox";
 import { runningOffsets } from "./runningOffsets";
 import styles from "./Form.module.css";
-import { PROFICIENCY_BONUS } from "../../domain/proficiency";
 
 const SPELLCASTING_ABILITIES: AbilityId[] = ["int", "wis", "cha"];
 
@@ -104,8 +103,8 @@ export function FeatSpellChoices({
   const { character, derived } = useCharacter();
 
   const grantEffects = featGrantSpellsEffects(featKey);
-  const paddedChoices = padFeatChoicesForFeat(choices, featKey);
-  const proficiencyBonus = PROFICIENCY_BONUS;
+  const proficiencyBonus = derived.proficiencyBonus;
+  const paddedChoices = padFeatChoicesForFeat(choices, featKey, proficiencyBonus);
 
   const featChoicesFor = useMemo(
     () => (key: string) => {

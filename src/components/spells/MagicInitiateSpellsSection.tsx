@@ -94,7 +94,7 @@ export function MagicInitiateSpellsSection({
         const slot = findActiveFeatSlot(character, featKey);
         if (!slot) return null;
 
-        const choices = padFeatChoicesForFeat(featChoicesFor(featKey), featKey);
+        const choices = padFeatChoicesForFeat(featChoicesFor(featKey), featKey, derived.proficiencyBonus);
         const grantEffect = featGrantSpellsEffects(featKey)[0];
         if (!grantEffect) return null;
 
@@ -120,6 +120,7 @@ export function MagicInitiateSpellsSection({
         const useTrackers = buildFeatSpellUseTrackers({
           activeFeatKeys: [featKey],
           featChoicesFor: (key) => featChoicesFor(key),
+          proficiencyBonus: derived.proficiencyBonus,
         });
         const selectedCantrips = choices.cantripPicks
           .slice(0, cantripSlots)

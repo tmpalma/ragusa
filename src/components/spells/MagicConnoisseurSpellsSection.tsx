@@ -9,7 +9,6 @@ import {
 import { dispatchFeatSpellPick } from "../../domain/featSpellPickDispatch";
 import { featSpellPickOptionsForEffect, featSpellPickSlotCount } from "../../domain/featGrantSpells";
 import { findActiveFeatSlot } from "../../domain/featSlots";
-import { PROFICIENCY_BONUS } from "../../domain/proficiency";
 import { localizedSpellPickerLabel, ownedSpellKeysForCharacter } from "../../domain/spellSelection";
 import { useLocale } from "../../i18n/LocaleContext";
 import { useCharacter } from "../../state/CharacterContext";
@@ -70,12 +69,12 @@ export function MagicConnoisseurSpellsSection({
   const slot = findActiveFeatSlot(character, MAGIC_CONNOISSEUR_FEAT_KEY);
   if (!slot) return null;
 
-  const choices = padFeatChoicesForFeat(featChoicesFor(MAGIC_CONNOISSEUR_FEAT_KEY), MAGIC_CONNOISSEUR_FEAT_KEY);
+  const choices = padFeatChoicesForFeat(featChoicesFor(MAGIC_CONNOISSEUR_FEAT_KEY), MAGIC_CONNOISSEUR_FEAT_KEY, derived.proficiencyBonus);
   const grantEffects = featGrantSpellsEffects(MAGIC_CONNOISSEUR_FEAT_KEY);
   if (grantEffects.length === 0) return null;
 
   const spellOffsets = runningOffsets(
-    grantEffects.map((effect) => featSpellPickSlotCount(effect, PROFICIENCY_BONUS)),
+    grantEffects.map((effect) => featSpellPickSlotCount(effect, derived.proficiencyBonus)),
   );
 
   const featTitle = tEntity("catalog.feats", MAGIC_CONNOISSEUR_FEAT_KEY, "name", MAGIC_CONNOISSEUR_FEAT_KEY);
@@ -84,7 +83,7 @@ export function MagicConnoisseurSpellsSection({
     <section className={embedded ? styles.featSpellcastingGroup : styles.section}>
       {embedded ? <p className={styles.groupLabel}>{featTitle}</p> : <h3>{featTitle}</h3>}
       {grantEffects.map((grantEffect, effectIndex) => {
-        const spellSlots = featSpellPickSlotCount(grantEffect, PROFICIENCY_BONUS);
+        const spellSlots = featSpellPickSlotCount(grantEffect, derived.proficiencyBonus);
         const spellOffset = spellOffsets[effectIndex];
         const pickLevel = grantEffect.spellLevel ?? 1;
         const spellOptions = featSpellPickOptionsForEffect(grantEffect, pickLevel, { activeFeatKeys });

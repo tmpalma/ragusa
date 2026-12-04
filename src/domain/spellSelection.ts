@@ -10,7 +10,7 @@ import {
   magicInitiateFeatKeyFromActive,
   resolveFeatSpellcastingAbility,
 } from "./featGrantSpells";
-import { PROFICIENCY_BONUS } from "./proficiency";
+import { proficiencyBonusForLevel } from "./proficiency";
 import { extraCantripSlotsFromClassFeatureChoices } from "./classFeatures/featureChoices";
 import {
   PACT_OF_THE_TOME_SPELL_PICKS_KEY,
@@ -940,6 +940,7 @@ export function buildGrantedSpells(input: {
 export function buildFeatGrantedSpells(input: {
   activeFeatKeys: string[];
   featChoicesFor: (featKey: string) => FeatChoices;
+  proficiencyBonus: number;
   spellSlots?: Record<number, number>;
 }): GrantedSpellEntry[] {
   const entries: GrantedSpellEntry[] = [];
@@ -990,7 +991,7 @@ export function buildFeatGrantedSpells(input: {
       }
       cantripOffset += cantripCount;
 
-      const spellCount = featSpellPickSlotCount(grantEffect, PROFICIENCY_BONUS);
+      const spellCount = featSpellPickSlotCount(grantEffect, input.proficiencyBonus);
       for (let index = 0; index < spellCount; index += 1) {
         const spellKey = choices.spellPicks[spellOffset + index];
         if (spellKey) pushSpell(spellKey);
@@ -1008,6 +1009,7 @@ export { featSpellPickOptionsForEffect } from "./featGrantSpells.js";
 export function featGrantedSpellKeys(input: {
   activeFeatKeys: string[];
   featChoicesFor: (featKey: string) => FeatChoices;
+  proficiencyBonus: number;
 }): Set<string> {
   return new Set(buildFeatGrantedSpells(input).map((entry) => entry.spellKey));
 }
@@ -1059,6 +1061,7 @@ export function buildAllGrantedSpells(input: {
   const featSpells = buildFeatGrantedSpells({
     activeFeatKeys: input.activeFeatKeys,
     featChoicesFor: input.featChoicesFor,
+    proficiencyBonus: proficiencyBonusForLevel(input.level),
     spellSlots: input.spellSlots,
   });
 

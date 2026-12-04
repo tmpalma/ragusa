@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { featGrantSpellsEffects, type FeatChoices } from "../../domain/featEffects";
+import { featGrantSpellsEffects, padFeatChoicesForFeat, type FeatChoices } from "../../domain/featEffects";
 import {
   featSpellPickOptionsForEffect,
   featSpellPickSlotCount,
@@ -7,7 +7,6 @@ import {
 } from "../../domain/featGrantSpells";
 import { dispatchFeatSpellPick } from "../../domain/featSpellPickDispatch";
 import { findActiveFeatSlot } from "../../domain/featSlots";
-import { PROFICIENCY_BONUS } from "../../domain/proficiency";
 import { featGrantedSpellKeys, filterOwnedSpellPickOptions, findSpellByKey, ownedSpellKeysForCharacter } from "../../domain/spellSelection";
 import { useLocale } from "../../i18n/LocaleContext";
 import { useCharacter } from "../../state/CharacterContext";
@@ -57,8 +56,9 @@ export function RitualCasterSection({
   );
 
   const grantEffect = featGrantSpellsEffects(RITUAL_CASTER_FEAT_KEY)[0];
-  const choices = featChoicesFor(RITUAL_CASTER_FEAT_KEY);
-  const maxCount = grantEffect ? featSpellPickSlotCount(grantEffect, PROFICIENCY_BONUS) : 0;
+  const proficiencyBonus = derived.proficiencyBonus;
+  const choices = padFeatChoicesForFeat(featChoicesFor(RITUAL_CASTER_FEAT_KEY), RITUAL_CASTER_FEAT_KEY, proficiencyBonus);
+  const maxCount = grantEffect ? featSpellPickSlotCount(grantEffect, proficiencyBonus) : 0;
   const ritualOptions = grantEffect ? featSpellPickOptionsForEffect(grantEffect, 1) : [];
   const selectedKeys = choices.spellPicks.slice(0, maxCount).filter((key): key is string => key != null);
 
@@ -67,8 +67,9 @@ export function RitualCasterSection({
       featGrantedSpellKeys({
         activeFeatKeys,
         featChoicesFor,
+        proficiencyBonus,
       }),
-    [activeFeatKeys, featChoicesFor],
+    [activeFeatKeys, featChoicesFor, proficiencyBonus],
   );
 
   const spellcastingAbility = grantEffect ? resolveFeatSpellcastingAbility(grantEffect, choices) : null;

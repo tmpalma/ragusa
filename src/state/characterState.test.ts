@@ -502,7 +502,7 @@ describe("characterReducer human versatile feat", () => {
 
     const activeFeatKeys = activeFeatKeysFromCharacter(state);
     const featChoicesFor = featChoicesResolverForCharacter(state);
-    const granted = buildFeatGrantedSpells({ activeFeatKeys, featChoicesFor });
+    const granted = buildFeatGrantedSpells({ activeFeatKeys, featChoicesFor, proficiencyBonus: 2 });
     expect(granted.map((entry) => entry.spellKey).sort(compareCodeUnits)).toEqual(["burning-hands", "fire-bolt", "light"]);
 
     state = characterReducer(state, { type: "SET_CLASS_GRANTED_FEAT", level: 4, key: "fey-touched" });
@@ -521,6 +521,7 @@ describe("characterReducer human versatile feat", () => {
     const feyGranted = buildFeatGrantedSpells({
       activeFeatKeys: activeFeatKeysFromCharacter(state),
       featChoicesFor: featChoicesResolverForCharacter(state),
+      proficiencyBonus: 2,
     });
     expect(feyGranted.map((entry) => entry.spellKey).sort(compareCodeUnits)).toEqual(["misty-step", "sleep"]);
   });
@@ -553,6 +554,7 @@ describe("characterReducer human versatile feat", () => {
     const trackers = buildFeatSpellUseTrackers({
       activeFeatKeys: activeFeatKeysFromCharacter(state),
       featChoicesFor: featChoicesResolverForCharacter(state),
+      proficiencyBonus: 2,
     });
     expect(trackers.map((tracker) => tracker.spellKey).sort(compareCodeUnits)).toEqual(["burning-hands", "misty-step"]);
   });

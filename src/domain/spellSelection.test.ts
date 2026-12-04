@@ -513,6 +513,7 @@ describe("spellSelection", () => {
   it("includes feat spells in character spell entries for non-casters", () => {
     const granted = buildFeatGrantedSpells({
       activeFeatKeys: ["magic-initiate-cleric"],
+      proficiencyBonus: 2,
       featChoicesFor: () => ({
         ...EMPTY_FEAT_CHOICES,
         cantripPicks: ["guidance", "sacred-flame"],
