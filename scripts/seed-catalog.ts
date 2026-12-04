@@ -121,183 +121,179 @@ function addString(
   rows.push({ entity_type: entityType, entity_key: entityKey, field, locale: "en", text });
 }
 
-function englishCatalogStrings(): CatalogStringRow[] {
-  const rows: CatalogStringRow[] = [];
+type AddString = (entityKey: string, field: string, text: string | undefined) => void;
 
-  for (const species of SPECIES) {
-    addString(rows, "species", species.key, "name", species.name);
-    for (const trait of species.traits) {
-      const entityKey = `${species.key}.trait.${slugify(trait.name)}`;
-      addString(rows, "species", entityKey, "name", trait.name);
-      addString(rows, "species", entityKey, "desc", trait.desc);
-    }
+/** Collects the English strings of one entity type. */
+function stringsFor(rows: CatalogStringRow[], entityType: string, collect: (add: AddString) => void) {
+  collect((entityKey, field, text) => addString(rows, entityType, entityKey, field, text));
+}
+
+function addNameDesc(add: AddString, entries: readonly { key: string; name: string; desc: string }[]) {
+  for (const entry of entries) {
+    add(entry.key, "name", entry.name);
+    add(entry.key, "desc", entry.desc);
   }
+}
 
+function addTraits(add: AddString, ownerKey: string, traits: readonly { name: string; desc: string }[]) {
+  for (const trait of traits) {
+    const entityKey = `${ownerKey}.trait.${slugify(trait.name)}`;
+    add(entityKey, "name", trait.name);
+    add(entityKey, "desc", trait.desc);
+  }
+}
+
+function addStartingEquipment(
+  add: AddString,
+  ownerKey: string,
+  startingEquipment: readonly { label: string; items: readonly string[] }[],
+) {
+  for (const option of startingEquipment) {
+    for (const item of option.items) add(`${ownerKey}.equipment.${slugify(option.label)}`, slugify(item), item);
+  }
+}
+
+function addClassStrings(add: AddString) {
   for (const cls of CLASSES) {
-    addString(rows, "classes", cls.key, "name", cls.name);
+    add(cls.key, "name", cls.name);
     for (const feature of cls.features) {
       const entityKey = `${cls.key}.feature.${feature.key}`;
-      addString(rows, "classes", entityKey, "name", feature.name);
-      addString(rows, "classes", entityKey, "desc", feature.desc);
+      add(entityKey, "name", feature.name);
+      add(entityKey, "desc", feature.desc);
     }
-    for (const option of cls.startingEquipment) {
-      for (const item of option.items) {
-        addString(
-          rows,
-          "classes",
-          `${cls.key}.equipment.${slugify(option.label)}`,
-          slugify(item),
-          item,
-        );
-      }
-    }
+    addStartingEquipment(add, cls.key, cls.startingEquipment);
   }
-
   for (const subclass of SUBCLASSES) {
     const entityKey = `${subclass.classKey}.subclass.${subclass.key}`;
-    addString(rows, "classes", entityKey, "name", subclass.name);
-    addString(rows, "classes", entityKey, "desc", subclass.desc);
+    add(entityKey, "name", subclass.name);
+    add(entityKey, "desc", subclass.desc);
     for (const feature of subclass.features) {
       const featureKey = `${entityKey}.feature.${feature.key}`;
-      addString(rows, "classes", featureKey, "name", feature.name);
-      addString(rows, "classes", featureKey, "desc", feature.desc);
+      add(featureKey, "name", feature.name);
+      add(featureKey, "desc", feature.desc);
     }
   }
+}
 
-  for (const background of BACKGROUNDS) {
-    addString(rows, "backgrounds", background.key, "name", background.name);
-    for (const option of background.startingEquipment) {
-      for (const item of option.items) {
-        addString(
-          rows,
-          "backgrounds",
-          `${background.key}.equipment.${slugify(option.label)}`,
-          slugify(item),
-          item,
-        );
-      }
-    }
-  }
-
-  for (const feat of FEATS) {
-    addString(rows, "feats", feat.key, "name", feat.name);
-    addString(rows, "feats", feat.key, "desc", feat.desc);
-  }
-  for (const condition of CONDITIONS) {
-    addString(rows, "conditions", condition.key, "name", condition.name);
-    addString(rows, "conditions", condition.key, "desc", condition.desc);
-  }
-  for (const beast of BEASTS) {
-    addString(rows, "beasts", beast.key, "name", beast.name);
-    for (const trait of beast.traits ?? []) {
-      const entityKey = `${beast.key}.trait.${slugify(trait.name)}`;
-      addString(rows, "beasts", entityKey, "name", trait.name);
-      addString(rows, "beasts", entityKey, "desc", trait.desc);
-    }
-  }
-  for (const spell of SPELLS) {
-    addString(rows, "spells", spell.key, "name", spell.name);
-    addString(rows, "spells", spell.key, "desc", spell.desc);
-  }
-  for (const item of MAGIC_ITEMS) {
-    addString(rows, "magicItems", item.key, "name", item.name);
-    addString(rows, "magicItems", item.key, "desc", item.desc);
-  }
-  for (const item of ADVENTURING_GEAR) {
-    addString(rows, "adventuringGear", item.key, "name", item.name);
-    addString(rows, "adventuringGear", item.key, "desc", item.desc);
-  }
+function addGenericVariantStrings(add: AddString) {
   for (const item of GENERIC_VARIANTS) {
-    addString(rows, "genericVariants", item.key, "name", item.name);
-    addString(rows, "genericVariants", item.key, "desc", item.desc);
-    if (item.namePrefix !== undefined) {
-      addString(rows, "genericVariants", item.key, "namePrefix", item.namePrefix);
-    }
-    if (item.nameSuffix !== undefined) {
-      addString(rows, "genericVariants", item.key, "nameSuffix", item.nameSuffix);
-    }
+    add(item.key, "name", item.name);
+    add(item.key, "desc", item.desc);
+    add(item.key, "namePrefix", item.namePrefix);
+    add(item.key, "nameSuffix", item.nameSuffix);
   }
-  for (const weapon of WEAPONS) {
-    addString(rows, "weapons", weapon.key, "name", weapon.name);
-    addString(rows, "weapons", weapon.key, "damageType", weapon.damageType);
-    for (const property of weapon.properties) {
-      addString(rows, "weapons", `${weapon.key}.property`, slugify(property), property);
-    }
-  }
-  for (const armor of ARMOR) addString(rows, "armor", armor.key, "name", armor.name);
-  for (const alignment of ALIGNMENTS) {
-    addString(rows, "alignments", alignment.key, "name", alignment.name);
-    addString(rows, "alignments", alignment.key, "description", alignment.description);
-  }
+}
 
+function addWeaponStrings(add: AddString) {
+  for (const weapon of WEAPONS) {
+    add(weapon.key, "name", weapon.name);
+    add(weapon.key, "damageType", weapon.damageType);
+    for (const property of weapon.properties) add(`${weapon.key}.property`, slugify(property), property);
+  }
+}
+
+const DEITY_TEXT_FIELDS = ["title", "symbol", "portfolio", "worshipers", "plane", "category"] as const;
+
+function addDeityStrings(add: AddString) {
   const pantheons = new Set<string>();
   for (const deity of DEITIES) {
     pantheons.add(deity.pantheon);
-    addString(rows, "deities", deity.key, "name", deity.name);
-    addString(rows, "deities", deity.key, "title", deity.title);
-    addString(rows, "deities", deity.key, "symbol", deity.symbol);
-    addString(rows, "deities", deity.key, "portfolio", deity.portfolio);
-    addString(rows, "deities", deity.key, "worshipers", deity.worshipers);
-    addString(rows, "deities", deity.key, "plane", deity.plane);
-    addString(rows, "deities", deity.key, "category", deity.category);
-    if (deity.altNames?.length) {
-      addString(rows, "deities", deity.key, "altNames", deity.altNames.join(", "));
-    }
+    add(deity.key, "name", deity.name);
+    for (const field of DEITY_TEXT_FIELDS) add(deity.key, field, deity[field]);
+    if (deity.altNames?.length) add(deity.key, "altNames", deity.altNames.join(", "));
   }
-  for (const pantheon of [...pantheons].sort()) {
-    addString(rows, "deities", "pantheon", slugify(pantheon), pantheon);
-  }
+  for (const pantheon of [...pantheons].sort()) add("pantheon", slugify(pantheon), pantheon);
+}
 
-  for (const language of LANGUAGES) addString(rows, "languages", language.key, "name", language.name);
-
+function glossaryWeaponTerms(): { damageTypes: Set<string>; weaponProperties: Set<string> } {
   const damageTypes = new Set<string>();
   const weaponProperties = new Set<string>();
-  const equipmentItems = new Set<string>();
-  const speedTypes = new Set<string>();
   for (const weapon of WEAPONS) {
     if (weapon.damageType) damageTypes.add(weapon.damageType);
     for (const property of weapon.properties) weaponProperties.add(property);
     if (weapon.mastery) weaponProperties.add(weapon.mastery);
   }
   for (const mastery of Object.keys(WEAPON_MASTERY_DESCRIPTIONS)) weaponProperties.add(mastery);
-  for (const cls of CLASSES) {
-    for (const option of cls.startingEquipment) {
-      for (const item of option.items) equipmentItems.add(item);
+  return { damageTypes, weaponProperties };
+}
+
+function glossaryEquipmentItems(): Set<string> {
+  const items = new Set<string>();
+  for (const owner of [...CLASSES, ...BACKGROUNDS]) {
+    for (const option of owner.startingEquipment) {
+      for (const item of option.items) items.add(item);
     }
   }
-  for (const background of BACKGROUNDS) {
-    for (const option of background.startingEquipment) {
-      for (const item of option.items) equipmentItems.add(item);
-    }
+  return items;
+}
+
+function glossarySpeedTypes(): Set<string> {
+  const types = new Set<string>();
+  for (const creature of [...SPECIES, ...BEASTS]) {
+    for (const speed of creature.speeds) types.add(speed.type);
   }
-  for (const species of SPECIES) {
-    for (const speed of species.speeds) speedTypes.add(speed.type);
-  }
-  for (const beast of BEASTS) {
-    for (const speed of beast.speeds) speedTypes.add(speed.type);
-  }
-  for (const type of [...damageTypes].sort()) addString(rows, "glossary", "damageType", type, type);
-  for (const property of [...weaponProperties].sort()) {
-    addString(rows, "glossary", "weaponProperty", property, property);
-  }
-  for (const item of [...equipmentItems].sort()) addString(rows, "glossary", "equipmentItem", item, item);
-  for (const type of [...speedTypes].sort()) {
-    addString(rows, "glossary", "speedType", type, type.charAt(0).toUpperCase() + type.slice(1));
+  return types;
+}
+
+function addGlossaryStrings(add: AddString) {
+  const { damageTypes, weaponProperties } = glossaryWeaponTerms();
+  for (const type of [...damageTypes].sort()) add("damageType", type, type);
+  for (const property of [...weaponProperties].sort()) add("weaponProperty", property, property);
+  for (const item of [...glossaryEquipmentItems()].sort()) add("equipmentItem", item, item);
+  for (const type of [...glossarySpeedTypes()].sort()) {
+    add("speedType", type, type.charAt(0).toUpperCase() + type.slice(1));
   }
   for (const mastery of Object.keys(WEAPON_MASTERY_DESCRIPTIONS).sort()) {
-    addString(
-      rows,
-      "glossary",
-      "weaponMasteryDesc",
-      mastery,
-      WEAPON_MASTERY_DESCRIPTIONS[mastery as keyof typeof WEAPON_MASTERY_DESCRIPTIONS],
-    );
+    add("weaponMasteryDesc", mastery, WEAPON_MASTERY_DESCRIPTIONS[mastery as keyof typeof WEAPON_MASTERY_DESCRIPTIONS]);
   }
+}
 
+export function englishCatalogStrings(): CatalogStringRow[] {
+  const rows: CatalogStringRow[] = [];
+  stringsFor(rows, "species", (add) => {
+    for (const species of SPECIES) {
+      add(species.key, "name", species.name);
+      addTraits(add, species.key, species.traits);
+    }
+  });
+  stringsFor(rows, "classes", addClassStrings);
+  stringsFor(rows, "backgrounds", (add) => {
+    for (const background of BACKGROUNDS) {
+      add(background.key, "name", background.name);
+      addStartingEquipment(add, background.key, background.startingEquipment);
+    }
+  });
+  stringsFor(rows, "feats", (add) => addNameDesc(add, FEATS));
+  stringsFor(rows, "conditions", (add) => addNameDesc(add, CONDITIONS));
+  stringsFor(rows, "beasts", (add) => {
+    for (const beast of BEASTS) {
+      add(beast.key, "name", beast.name);
+      addTraits(add, beast.key, beast.traits ?? []);
+    }
+  });
+  stringsFor(rows, "spells", (add) => addNameDesc(add, SPELLS));
+  stringsFor(rows, "magicItems", (add) => addNameDesc(add, MAGIC_ITEMS));
+  stringsFor(rows, "adventuringGear", (add) => addNameDesc(add, ADVENTURING_GEAR));
+  stringsFor(rows, "genericVariants", addGenericVariantStrings);
+  stringsFor(rows, "weapons", addWeaponStrings);
+  stringsFor(rows, "armor", (add) => {
+    for (const armor of ARMOR) add(armor.key, "name", armor.name);
+  });
+  stringsFor(rows, "alignments", (add) => {
+    for (const alignment of ALIGNMENTS) {
+      add(alignment.key, "name", alignment.name);
+      add(alignment.key, "description", alignment.description);
+    }
+  });
+  stringsFor(rows, "deities", addDeityStrings);
+  stringsFor(rows, "languages", (add) => {
+    for (const language of LANGUAGES) add(language.key, "name", language.name);
+  });
+  stringsFor(rows, "glossary", addGlossaryStrings);
   return rows;
 }
 
-async function portugueseCatalogStrings(): Promise<CatalogStringRow[]> {
+export async function portugueseCatalogStrings(): Promise<CatalogStringRow[]> {
   const dir = path.join(CATALOG_SOURCE_ROOT, "locales/pt-BR/catalog");
   const files = (await readdir(dir)).filter((file) => file.endsWith(".md"));
   const rows: CatalogStringRow[] = [];
@@ -332,7 +328,40 @@ function dedupeStrings(rows: CatalogStringRow[]): CatalogStringRow[] {
   return [...map.values()];
 }
 
-function buildPayload(catalogStrings: CatalogStringRow[]): SeedPayload {
+/** Every sourced list has unique keys and only names books that exist. */
+function assertSourcedLists(sourcedLists: Record<string, Sourced[]>, bookKeys: Set<string>) {
+  for (const [label, items] of Object.entries(sourcedLists)) {
+    assertUnique(label, items.map((item) => item.key));
+    for (const item of items) {
+      if (!bookKeys.has(item.book)) throw new Error(`${label} ${item.key} references missing book ${item.book}`);
+    }
+  }
+}
+
+function assertSubclassReferences(bookKeys: Set<string>, classKeys: Set<string>) {
+  assertUnique("subclasses", SUBCLASSES.map((subclass) => subclass.key));
+  for (const subclass of SUBCLASSES) {
+    if (!bookKeys.has(subclass.book)) throw new Error(`subclass ${subclass.key} references missing book ${subclass.book}`);
+    if (!classKeys.has(subclass.classKey)) {
+      throw new Error(`subclass ${subclass.key} references missing class ${subclass.classKey}`);
+    }
+  }
+}
+
+function assertBackgroundAndDeityReferences(featKeys: Set<string>, alignmentKeys: Set<string>) {
+  for (const background of BACKGROUNDS) {
+    if (background.featKey && !featKeys.has(background.featKey)) {
+      throw new Error(`background ${background.key} references missing feat ${background.featKey}`);
+    }
+  }
+  for (const deity of DEITIES) {
+    if (deity.alignmentKey && !alignmentKeys.has(deity.alignmentKey)) {
+      throw new Error(`deity ${deity.key} references missing alignment ${deity.alignmentKey}`);
+    }
+  }
+}
+
+export function buildPayload(catalogStrings: CatalogStringRow[]): SeedPayload {
   const bookKeys = new Set(BOOKS.map((book) => book.key));
   const classKeys = new Set(CLASSES.map((cls) => cls.key));
   const featKeys = new Set(FEATS.map((feat) => feat.key));
@@ -354,30 +383,10 @@ function buildPayload(catalogStrings: CatalogStringRow[]): SeedPayload {
     adventuring_gear: ADVENTURING_GEAR,
   };
 
-  for (const [label, items] of Object.entries(sourcedLists)) {
-    assertUnique(label, items.map((item) => item.key));
-    for (const item of items) {
-      if (!bookKeys.has(item.book)) throw new Error(`${label} ${item.key} references missing book ${item.book}`);
-    }
-  }
+  assertSourcedLists(sourcedLists, bookKeys);
   assertUnique("books", BOOKS.map((book) => book.key));
-  assertUnique("subclasses", SUBCLASSES.map((subclass) => subclass.key));
-  for (const subclass of SUBCLASSES) {
-    if (!bookKeys.has(subclass.book)) throw new Error(`subclass ${subclass.key} references missing book ${subclass.book}`);
-    if (!classKeys.has(subclass.classKey)) {
-      throw new Error(`subclass ${subclass.key} references missing class ${subclass.classKey}`);
-    }
-  }
-  for (const background of BACKGROUNDS) {
-    if (background.featKey && !featKeys.has(background.featKey)) {
-      throw new Error(`background ${background.key} references missing feat ${background.featKey}`);
-    }
-  }
-  for (const deity of DEITIES) {
-    if (deity.alignmentKey && !alignmentKeys.has(deity.alignmentKey)) {
-      throw new Error(`deity ${deity.key} references missing alignment ${deity.alignmentKey}`);
-    }
-  }
+  assertSubclassReferences(bookKeys, classKeys);
+  assertBackgroundAndDeityReferences(featKeys, alignmentKeys);
   for (const classKey of Object.keys(CLASS_SPELL_LISTS)) {
     if (!classKeys.has(classKey)) throw new Error(`class spell list references missing class ${classKey}`);
   }
@@ -576,7 +585,9 @@ async function main() {
   await verify(base, serviceKey, payload);
 }
 
-main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : error);
-  process.exitCode = 1;
-});
+if (import.meta.url === `file://${process.argv[1]}`) {
+  main().catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : error);
+    process.exitCode = 1;
+  });
+}
