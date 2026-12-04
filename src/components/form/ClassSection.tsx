@@ -120,29 +120,68 @@ function MulticlassPrereqBanner({ result }: { result: MulticlassActionResult }) 
   );
 }
 
-function LevelBlockContent({ block }: { block: LevelBlockInfo }) {
+type TranslateEntity = ReturnType<typeof useLocale>["tEntity"];
+
+function classComboboxOptions(tEntity: TranslateEntity, locale: string) {
+  return CLASSES.map((c) => ({
+    key: c.key,
+    label: tEntity("catalog.classes", c.key, "name", c.name),
+  })).sort((a, b) => a.label.localeCompare(b.label, locale));
+}
+
+function subclassComboboxOptions(classKey: string, tEntity: TranslateEntity, locale: string) {
+  return subclassesForClass(classKey)
+    .map((subclass) => ({
+      key: subclass.key,
+      label: tEntity("catalog.classes", `${subclass.classKey}.subclass.${subclass.key}`, "name", subclass.name),
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label, locale));
+}
+
+/** Whether this class level grants (or adds) Weapon Mastery picks. */
+function showsWeaponMasteryInput(classKey: string, classLevel: number): boolean {
+  if (classLevel === 1 && collectClassFeatureContributions(classKey, classLevel).weaponMasteryCount > 0) return true;
+  return Boolean(weaponMasteryCountIncreasesAtLevel(classKey, classLevel));
+}
+
+function FirstLevelBlockContent({ block, subclassKey }: { block: LevelBlockInfo; subclassKey: string | null }) {
   const { character, dispatch } = useCharacter();
   const { t, tEntity, locale } = useLocale();
+  const classData = findByKey(CLASSES, block.classKey);
+  return (
+    <>
+      <Combobox
+        id="class-select"
+        label={t("character.class")}
+        value={character.classKey}
+        onChange={(key) => dispatch({ type: "SET_CLASS", key })}
+        options={classComboboxOptions(tEntity, locale)}
+      />
+      <ClassSkillsInput />
+      <ClassToolsInput />
+      <ExpertiseInput levelBlock={1} />
+      {character.classKey ? <WeaponMasteryInput classKey={character.classKey} classLevel={1} /> : null}
+      <FightingStyleFeatInputAtLevel level={1} />
+      <ClassFeatureChoicesInputAtLevel level={1} />
+      {classData ? <LevelFeatureList classData={classData} classLevel={1} subclassKey={subclassKey} /> : null}
+      <h4>{t("character.section.abilityScores")}</h4>
+      <AbilityScoresInput />
+    </>
+  );
+}
+
+/** Validates a change of this level's class against multiclass prerequisites. */
+function useLevelClassChange(block: LevelBlockInfo) {
+  const { character, dispatch } = useCharacter();
+  const { t } = useLocale();
   const tableRules = useTableRules();
   const { showToast } = useToast();
-
-  const classData = findByKey(CLASSES, block.classKey);
-  const isPrimaryClass = block.classKey === character.classKey;
-  const isCurrentLevel = block.characterLevel === character.level;
-  const isEditableClassLevel = isCurrentLevel && block.characterLevel > 1;
-  const subclassKey = character.subclassByClass[block.classKey] ?? null;
-  const selectedSubclass = findSubclass(block.classKey, subclassKey);
-
-  const levelPath = effectiveLevelPath(character);
-  const pathBeforeLevel = levelPath.slice(0, block.characterLevel - 1);
-
   const abilityScores = useMemo(
     () => derivedAbilityScores(character.abilityScores, character.abilityScoreIncreases),
     [character.abilityScoreIncreases, character.abilityScores],
   );
 
   const [prereqError, setPrereqError] = useState<MulticlassActionResult | null>(null);
-
   const prereqScope = `${block.classKey ?? ""}:${block.characterLevel}`;
   const [prevPrereqScope, setPrevPrereqScope] = useState(prereqScope);
   if (prereqScope !== prevPrereqScope) {
@@ -150,40 +189,14 @@ function LevelBlockContent({ block }: { block: LevelBlockInfo }) {
     setPrereqError(null);
   }
 
-  const classOptions = CLASSES.map((c) => ({
-    key: c.key,
-    label: tEntity("catalog.classes", c.key, "name", c.name),
-  })).sort((a, b) => a.label.localeCompare(b.label, locale));
-
-  const subclassOptions = subclassesForClass(block.classKey)
-    .map((subclass) => ({
-      key: subclass.key,
-      label: tEntity("catalog.classes", `${subclass.classKey}.subclass.${subclass.key}`, "name", subclass.name),
-    }))
-    .sort((a, b) => a.label.localeCompare(b.label, locale));
-
-  const subclassLocked = Boolean(subclassKey);
-  const showSubclassCombobox =
-    block.classLevel >= 3 &&
-    subclassOptions.length > 0 &&
-    (block.classLevel === 3 || !subclassKey);
-  const showSubclassReadOnly = block.classLevel >= 4 && selectedSubclass != null;
-
-  const pendingLevel1FeatureChoices =
-    classData != null &&
-    classFeatureChoiceGrantsAtLevel(classData, 1).some(
-      (grant) => !character.classFeatureChoices[grant.choiceKey],
-    );
-
   const handleLevelClassChange = (nextClassKey: string | null) => {
     if (!nextClassKey || nextClassKey === block.classKey) return;
 
     const result = evaluateMulticlassAction(tableRules, {
       targetClassKey: nextClassKey,
-      currentLevelPath: pathBeforeLevel,
+      currentLevelPath: effectiveLevelPath(character).slice(0, block.characterLevel - 1),
       abilityScores,
-      resolveClass: (key) =>
-        resolveMulticlassClassRecord(key, tableRules.abilityPrerequisite.minimum),
+      resolveClass: (key) => resolveMulticlassClassRecord(key, tableRules.abilityPrerequisite.minimum),
     });
 
     if (!result.ok && result.enforcement !== "warn") {
@@ -199,115 +212,160 @@ function LevelBlockContent({ block }: { block: LevelBlockInfo }) {
     }
   };
 
-  if (block.characterLevel === 1) {
-    return (
-      <>
-        <Combobox
-          id="class-select"
-          label={t("character.class")}
-          value={character.classKey}
-          onChange={(key) => dispatch({ type: "SET_CLASS", key })}
-          options={classOptions}
-        />
-        <ClassSkillsInput />
-        <ClassToolsInput />
-        <ExpertiseInput levelBlock={1} />
-        {character.classKey ? (
-          <WeaponMasteryInput classKey={character.classKey} classLevel={1} />
-        ) : null}
-        <FightingStyleFeatInputAtLevel level={1} />
-        <ClassFeatureChoicesInputAtLevel level={1} />
-        {classData ? (
-          <LevelFeatureList classData={classData} classLevel={1} subclassKey={subclassKey} />
-        ) : null}
-        <h4>{t("character.section.abilityScores")}</h4>
-        <AbilityScoresInput />
-      </>
-    );
-  }
+  return { prereqError, handleLevelClassChange };
+}
 
-  const classLabel = classData
-    ? tEntity("catalog.classes", classData.key, "name", classData.name)
-    : block.classKey;
-
+function LevelSubclassPicker({
+  block,
+  subclassKey,
+  classLabel,
+  isPrimaryClass,
+}: {
+  block: LevelBlockInfo;
+  subclassKey: string | null;
+  classLabel: string;
+  isPrimaryClass: boolean;
+}) {
+  const { dispatch } = useCharacter();
+  const { t, tEntity, locale } = useLocale();
+  const subclassOptions = subclassComboboxOptions(block.classKey, tEntity, locale);
+  const showCombobox =
+    block.classLevel >= 3 && subclassOptions.length > 0 && (block.classLevel === 3 || !subclassKey);
+  if (!showCombobox) return null;
+  const selectedSubclass = findSubclass(block.classKey, subclassKey);
   return (
     <>
       <Combobox
-        id={`class-select-level-${block.characterLevel}`}
-        label={t("character.class")}
-        value={block.classKey || null}
-        onChange={isEditableClassLevel ? handleLevelClassChange : () => {}}
-        options={
-          isEditableClassLevel
-            ? classOptions
-            : classOptions.map((option) => ({
-                ...option,
-                disabled: option.key !== block.classKey,
-              }))
-        }
-        disabled={!isEditableClassLevel}
+        id={`subclass-select-${block.classKey}`}
+        label={t("character.multiclass.subclassForClass", { className: classLabel })}
+        value={subclassKey}
+        onChange={(key) => dispatch({ type: "SET_SUBCLASS", key, classKey: block.classKey })}
+        options={subclassOptions}
+        placeholder={t("character.choosePlaceholder")}
+        disabled={Boolean(subclassKey)}
       />
-      {showSubclassReadOnly ? (
-        <p>
-          {t("character.multiclass.subclassLockedLine", {
-            className: classLabel,
-            subclassName: tEntity(
-              "catalog.classes",
-              `${selectedSubclass.classKey}.subclass.${selectedSubclass.key}`,
-              "name",
-              selectedSubclass.name,
-            ),
-          })}
-        </p>
-      ) : null}
+      {isPrimaryClass && selectedSubclass ? <SubclassChoicesInput subclass={selectedSubclass} /> : null}
+    </>
+  );
+}
+
+function SubclassLockedLine({
+  block,
+  subclassKey,
+  classLabel,
+}: {
+  block: LevelBlockInfo;
+  subclassKey: string | null;
+  classLabel: string;
+}) {
+  const { t, tEntity } = useLocale();
+  const selectedSubclass = findSubclass(block.classKey, subclassKey);
+  if (block.classLevel < 4 || selectedSubclass == null) return null;
+  return (
+    <p>
+      {t("character.multiclass.subclassLockedLine", {
+        className: classLabel,
+        subclassName: tEntity(
+          "catalog.classes",
+          `${selectedSubclass.classKey}.subclass.${selectedSubclass.key}`,
+          "name",
+          selectedSubclass.name,
+        ),
+      })}
+    </p>
+  );
+}
+
+function hasPendingLevel1FeatureChoices(classData: ClassData | null | undefined, character: Character): boolean {
+  if (classData == null) return false;
+  return classFeatureChoiceGrantsAtLevel(classData, 1).some(
+    (grant) => !character.classFeatureChoices[grant.choiceKey],
+  );
+}
+
+/** The class picker for a level after the first; only the current level can change class. */
+function LevelClassCombobox({
+  block,
+  editable,
+  onChange,
+}: {
+  block: LevelBlockInfo;
+  editable: boolean;
+  onChange: (classKey: string | null) => void;
+}) {
+  const { t, tEntity, locale } = useLocale();
+  const classOptions = classComboboxOptions(tEntity, locale);
+  return (
+    <Combobox
+      id={`class-select-level-${block.characterLevel}`}
+      label={t("character.class")}
+      value={block.classKey || null}
+      onChange={editable ? onChange : () => {}}
+      options={
+        editable ? classOptions : classOptions.map((option) => ({ ...option, disabled: option.key !== block.classKey }))
+      }
+      disabled={!editable}
+    />
+  );
+}
+
+function LaterLevelBlockContent({ block, subclassKey }: { block: LevelBlockInfo; subclassKey: string | null }) {
+  const { character } = useCharacter();
+  const { tEntity } = useLocale();
+  const { prereqError, handleLevelClassChange } = useLevelClassChange(block);
+
+  const classData = findByKey(CLASSES, block.classKey);
+  const isPrimaryClass = block.classKey === character.classKey;
+  const classLabel = classData ? tEntity("catalog.classes", classData.key, "name", classData.name) : block.classKey;
+  const { classLevel } = block;
+
+  return (
+    <>
+      <LevelClassCombobox
+        block={block}
+        editable={block.characterLevel === character.level}
+        onChange={handleLevelClassChange}
+      />
+      <SubclassLockedLine block={block} subclassKey={subclassKey} classLabel={classLabel} />
       {prereqError ? <MulticlassPrereqBanner result={prereqError} /> : null}
 
-      {block.classLevel === 1 ? <MulticlassClassSkillsInput classKey={block.classKey} /> : null}
+      {classLevel === 1 ? <MulticlassClassSkillsInput classKey={block.classKey} /> : null}
 
       {classData ? (
-        <LevelFeatureList classData={classData} classLevel={block.classLevel} subclassKey={subclassKey} />
+        <LevelFeatureList classData={classData} classLevel={classLevel} subclassKey={subclassKey} />
       ) : null}
 
-      {isPrimaryClass && block.classLevel === 2 ? <ExpertiseInput levelBlock={2} /> : null}
+      {isPrimaryClass && classLevel === 2 ? <ExpertiseInput levelBlock={2} /> : null}
 
-      {isPrimaryClass ? <FightingStyleFeatInputAtLevel level={block.classLevel} /> : null}
-      {isPrimaryClass ? <ClassGrantedFeatInputAtLevel level={block.classLevel} /> : null}
+      {isPrimaryClass ? <FightingStyleFeatInputAtLevel level={classLevel} /> : null}
+      {isPrimaryClass ? <ClassGrantedFeatInputAtLevel level={classLevel} /> : null}
 
-      {(block.classLevel === 1 &&
-        collectClassFeatureContributions(block.classKey, block.classLevel).weaponMasteryCount > 0) ||
-      weaponMasteryCountIncreasesAtLevel(block.classKey, block.classLevel) ? (
-        <WeaponMasteryInput classKey={block.classKey} classLevel={block.classLevel} />
+      {showsWeaponMasteryInput(block.classKey, classLevel) ? (
+        <WeaponMasteryInput classKey={block.classKey} classLevel={classLevel} />
       ) : null}
 
-      {isPrimaryClass && block.classLevel >= 2 && pendingLevel1FeatureChoices ? (
+      {isPrimaryClass && classLevel >= 2 && hasPendingLevel1FeatureChoices(classData, character) ? (
         <ClassFeatureChoicesInputAtLevel level={1} />
       ) : null}
 
-      {showSubclassCombobox ? (
-        <>
-          <Combobox
-            id={`subclass-select-${block.classKey}`}
-            label={t("character.multiclass.subclassForClass", { className: classLabel })}
-            value={subclassKey}
-            onChange={(key) =>
-              dispatch({ type: "SET_SUBCLASS", key, classKey: block.classKey })
-            }
-            options={subclassOptions}
-            placeholder={t("character.choosePlaceholder")}
-            disabled={subclassLocked}
-          />
-          {isPrimaryClass && selectedSubclass ? (
-            <SubclassChoicesInput subclass={selectedSubclass} />
-          ) : null}
-        </>
-      ) : null}
+      <LevelSubclassPicker
+        block={block}
+        subclassKey={subclassKey}
+        classLabel={classLabel}
+        isPrimaryClass={isPrimaryClass}
+      />
 
-      {isPrimaryClass ? <ClassFeatureSkillInputAtLevel level={block.classLevel} /> : null}
-      {isPrimaryClass && block.classLevel === 2 && block.classKey === "artificer" ? (
-        <ArtificerPlansInput />
-      ) : null}
+      {isPrimaryClass ? <ClassFeatureSkillInputAtLevel level={classLevel} /> : null}
+      {isPrimaryClass && classLevel === 2 && block.classKey === "artificer" ? <ArtificerPlansInput /> : null}
     </>
   );
+}
+
+function LevelBlockContent({ block }: { block: LevelBlockInfo }) {
+  const { character } = useCharacter();
+  const subclassKey = character.subclassByClass[block.classKey] ?? null;
+  if (block.characterLevel === 1) return <FirstLevelBlockContent block={block} subclassKey={subclassKey} />;
+  return <LaterLevelBlockContent block={block} subclassKey={subclassKey} />;
 }
 
 function LevelBlock({

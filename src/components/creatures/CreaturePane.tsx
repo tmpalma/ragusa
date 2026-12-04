@@ -35,154 +35,129 @@ function paneTitle(entry: AvailableCreatureSource, tEntity: ReturnType<typeof us
   return tEntity(`catalog.${definition.titleEntityType}`, definition.titleEntityKey, "name");
 }
 
-export function CreaturePane({ entry }: CreaturePaneProps) {
-  const { t, tEntity } = useLocale();
-  const { character, derived, dispatch } = useCharacter();
-  const { definition, instance, statBlock } = entry;
-  const id = instance.id;
-  const ctx = useMemo(() => buildCreatureSourceContext(character), [character]);
-  const [castDialogOpen, setCastDialogOpen] = useState(false);
+type CreatureSourceContext = ReturnType<typeof buildCreatureSourceContext>;
 
-  const summonSpellKey = definition.summonSpellKey;
-  const spellName = summonSpellKey
-    ? tEntity("catalog.spells", summonSpellKey, "name", summonSpellKey)
-    : "";
-
+/** Cast availability for a summon spell, with localized source labels; null without a summon spell. */
+function useSummonCastAvailability(summonSpellKey: string | undefined) {
+  const { tEntity } = useLocale();
+  const { character, derived } = useCharacter();
   const activeFeatKeys = useMemo(() => activeFeatKeysFromCharacter(character), [character]);
   const featChoicesFor = useMemo(() => featChoicesResolverForCharacter(character), [character]);
   const speciesData = character.speciesKey ? findByKey(SPECIES, character.speciesKey) : null;
 
-  const ritualSpellKeys = useMemo(() => {
-    const classLevels = resolvedClassLevels(effectiveLevelPath(character));
-    return characterRitualSpellKeys({
-      character,
-      classLevels,
-      speciesCantrips: derived.speciesFeatureContributions.cantrips,
-      speciesPreparedSpells: derived.speciesFeatureContributions.preparedSpells,
-      activeFeatKeys,
-      featChoicesFor,
-      spellSlots: derived.spellcasting?.slotsByLevel,
-    });
-  }, [character, derived, activeFeatKeys, featChoicesFor]);
+  const ritualSpellKeys = useMemo(
+    () =>
+      characterRitualSpellKeys({
+        character,
+        classLevels: resolvedClassLevels(effectiveLevelPath(character)),
+        speciesCantrips: derived.speciesFeatureContributions.cantrips,
+        speciesPreparedSpells: derived.speciesFeatureContributions.preparedSpells,
+        activeFeatKeys,
+        featChoicesFor,
+        spellSlots: derived.spellcasting?.slotsByLevel,
+      }),
+    [character, derived, activeFeatKeys, featChoicesFor],
+  );
 
-  const castAvailability = useMemo(() => {
+  return useMemo(() => {
     if (!summonSpellKey) return null;
-    return buildCastSpellAvailabilityInputFromCharacter(
-      character,
-      derived,
-      summonSpellKey,
-      activeFeatKeys,
-      featChoicesFor,
-      speciesData,
-      ritualSpellKeys,
-    );
-  }, [character, derived, summonSpellKey, activeFeatKeys, featChoicesFor, speciesData, ritualSpellKeys]);
-
-  const castAvailabilityWithLabels = useMemo(() => {
-    if (!castAvailability) return null;
     return {
-      ...castAvailability,
+      ...buildCastSpellAvailabilityInputFromCharacter(
+        character,
+        derived,
+        summonSpellKey,
+        activeFeatKeys,
+        featChoicesFor,
+        speciesData,
+        ritualSpellKeys,
+      ),
       featNameFor: (featKey: string) => tEntity("catalog.feats", featKey, "name", featKey),
       speciesFeatureNameFor: (featureKey: string, fallback: string) =>
         tEntity("catalog.speciesFeatures", featureKey, "name", fallback),
       classFeatureNameFor: (_featureKey: string, fallback: string) => fallback,
     };
-  }, [castAvailability, tEntity]);
+  }, [character, derived, summonSpellKey, activeFeatKeys, featChoicesFor, speciesData, ritualSpellKeys, tEntity]);
+}
 
-  const formOptions = useMemo(() => {
-    return definition.formOptions(ctx).map((option) => {
-      const beast = findByKey(BEASTS, option.key);
-      return {
-        key: option.key,
-        label: beast?.name ?? tEntity("catalog.beasts", option.key, "name", option.key),
-      };
-    });
-  }, [ctx, definition, tEntity]);
-
-  const spiritOptions = useMemo(() => {
-    const spirits = definition.spiritTypeOptions(ctx);
-    if (!spirits) return null;
-    return spirits.map((spirit) => ({
-      key: spirit,
-      label: t(`companions.spiritType.${spirit}`),
-    }));
-  }, [ctx, definition, t]);
-
-  const slotRange = summonSpellKey ? null : definition.castSlotLevelRange(ctx);
-  const canSummon = useMemo(
-    () => companionSummonRequirementsMet(ctx, trackedCreatureRegistry(), instance),
-    [ctx, instance],
+function SummonCastDialog({
+  id,
+  summonSpellKey,
+  open,
+  onClose,
+}: {
+  id: string;
+  summonSpellKey: string;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const { tEntity } = useLocale();
+  const { dispatch } = useCharacter();
+  const availability = useSummonCastAvailability(summonSpellKey);
+  if (!availability) return null;
+  return (
+    <CastSpellDialog
+      open={open}
+      spellKey={summonSpellKey}
+      spellName={tEntity("catalog.spells", summonSpellKey, "name", summonSpellKey)}
+      availability={availability}
+      onCancel={onClose}
+      onConfirm={({ actions, payment }) => {
+        for (const castAction of actions) {
+          dispatch(castAction);
+        }
+        dispatch({ type: "SET_TRACKED_CREATURE_SUMMONED", id, summoned: true, payment });
+        onClose();
+      }}
+    />
   );
-  const summoned = instance.summoned === true;
-  const showStats = summoned && statBlock != null;
+}
 
-  function handleSummaryActionClick(event: MouseEvent<HTMLButtonElement>, action: () => void) {
+function DismissCreatureButton({ id, dismissed }: { id: string; dismissed: boolean | undefined }) {
+  const { t } = useLocale();
+  const { dispatch } = useCharacter();
+
+  function handleClick(event: MouseEvent<HTMLButtonElement>) {
     event.preventDefault();
     event.stopPropagation();
-    action();
-  }
-
-  const summaryActions =
-    definition.supportsDismiss && summoned ? (
-      <button
-        type="button"
-        className={spellStyles.spellDescRemove}
-        onClick={(event) =>
-          handleSummaryActionClick(event, () =>
-            dispatch({ type: instance.dismissed ? "RECALL_TRACKED_CREATURE" : "DISMISS_TRACKED_CREATURE", id }),
-          )
-        }
-      >
-        {instance.dismissed ? t("companions.recall") : t("companions.dismiss")}
-      </button>
-    ) : null;
-
-  const hp = statBlock ? trackedCreatureDisplayHp(instance, statBlock.maxHitPoints) : null;
-
-  function handleSummonedToggle(nextSummoned: boolean) {
-    if (summonSpellKey && nextSummoned) {
-      setCastDialogOpen(true);
-      return;
-    }
-    dispatch({ type: "SET_TRACKED_CREATURE_SUMMONED", id, summoned: nextSummoned });
+    dispatch({ type: dismissed ? "RECALL_TRACKED_CREATURE" : "DISMISS_TRACKED_CREATURE", id });
   }
 
   return (
-    <CollapsiblePane title={paneTitle(entry, tEntity)} summaryActions={summaryActions}>
-      <label className={styles.summonedRow}>
-        <input
-          type="checkbox"
-          checked={summoned}
-          disabled={!canSummon && !summoned}
-          onChange={(event) => handleSummonedToggle(event.target.checked)}
-        />
-        <span>{t("companions.summoned", undefined, "Summoned")}</span>
-      </label>
+    <button type="button" className={spellStyles.spellDescRemove} onClick={handleClick}>
+      {dismissed ? t("companions.recall") : t("companions.dismiss")}
+    </button>
+  );
+}
 
-      {summonSpellKey && castAvailabilityWithLabels ? (
-        <CastSpellDialog
-          open={castDialogOpen}
-          spellKey={summonSpellKey}
-          spellName={spellName}
-          availability={castAvailabilityWithLabels}
-          onCancel={() => setCastDialogOpen(false)}
-          onConfirm={({ actions, payment }) => {
-            for (const castAction of actions) {
-              dispatch(castAction);
-            }
-            dispatch({
-              type: "SET_TRACKED_CREATURE_SUMMONED",
-              id,
-              summoned: true,
-              payment,
-            });
-            setCastDialogOpen(false);
-          }}
-        />
-      ) : null}
+function isSpiritType(value: string | null): value is "celestial" | "fey" | "fiend" {
+  return value === "celestial" || value === "fey" || value === "fiend";
+}
 
-      {summoned && instance.dismissed ? <p className={styles.dismissed}>{t("companions.dismissed")}</p> : null}
+/** Form, spirit type and cast slot level pickers, when the creature offers them. */
+function CreatureChoiceControls({ entry, ctx }: { entry: AvailableCreatureSource; ctx: CreatureSourceContext }) {
+  const { t, tEntity } = useLocale();
+  const { dispatch } = useCharacter();
+  const { definition, instance } = entry;
+  const id = instance.id;
 
+  const formOptions = useMemo(
+    () =>
+      definition.formOptions(ctx).map((option) => ({
+        key: option.key,
+        label: findByKey(BEASTS, option.key)?.name ?? tEntity("catalog.beasts", option.key, "name", option.key),
+      })),
+    [ctx, definition, tEntity],
+  );
+  const spiritOptions = useMemo(
+    () =>
+      definition.spiritTypeOptions(ctx)?.map((spirit) => ({ key: spirit, label: t(`companions.spiritType.${spirit}`) })) ??
+      null,
+    [ctx, definition, t],
+  );
+  const slotRange = definition.summonSpellKey ? null : definition.castSlotLevelRange(ctx);
+
+  return (
+    <>
       {formOptions.length > 1 ? (
         <Combobox
           id={`companion-form-${id}`}
@@ -200,7 +175,7 @@ export function CreaturePane({ entry }: CreaturePaneProps) {
           label={t("companions.chooseSpiritType")}
           value={instance.spiritType ?? null}
           onChange={(spiritType) => {
-            if (spiritType === "celestial" || spiritType === "fey" || spiritType === "fiend") {
+            if (isSpiritType(spiritType)) {
               dispatch({ type: "SET_TRACKED_CREATURE_SPIRIT_TYPE", id, spiritType });
             }
           }}
@@ -225,50 +200,120 @@ export function CreaturePane({ entry }: CreaturePaneProps) {
           />
         </div>
       ) : null}
+    </>
+  );
+}
 
-      {showStats && statBlock && hp ? (
-        <>
-          <HitPointsBlock
-            maxHp={statBlock.maxHitPoints}
-            currentHp={hp.current}
-            maxHpBonus={0}
-            tempMax={instance.temporaryHitPointsMax}
-            tempRemaining={instance.temporaryHitPointsRemaining}
-            onHpChange={(value) => dispatch({ type: "SET_TRACKED_CREATURE_CURRENT_HP", id, value })}
-            onMaxHpBonusApply={() => undefined}
-            onMaxHpBonusClear={() => undefined}
-            onTempChange={(max, remaining) => dispatch({ type: "SET_TRACKED_CREATURE_TEMP_HP", id, max, remaining })}
-          />
+type CreatureStatBlockData = NonNullable<AvailableCreatureSource["statBlock"]>;
 
-          {statBlock.useTrackers.length > 0 ? (
-            <ul className={styles.usesList}>
-              {statBlock.useTrackers.map((tracker) => {
-                const remaining = instance.featureUses[tracker.useKey] ?? tracker.maxUses;
-                return (
-                  <li key={tracker.useKey}>
-                    <span>{t(tracker.labelKey)}</span>
-                    <NumericStepper
-                      id={`companion-use-${id}-${tracker.useKey}`}
-                      value={remaining}
-                      min={0}
-                      max={tracker.maxUses}
-                      decreaseLabel={t("combat.decreaseHp")}
-                      increaseLabel={t("combat.increaseHp")}
-                      currentLabel={t(tracker.labelKey)}
-                      onChange={(value) =>
-                        dispatch({ type: "SET_TRACKED_CREATURE_FEATURE_USE", id, useKey: tracker.useKey, value })
-                      }
-                      stepperClassName={styles.useStepper}
-                    />
-                  </li>
-                );
-              })}
-            </ul>
-          ) : null}
+/** Hit points, limited-use features and the stat block of a summoned creature. */
+function SummonedCreatureStats({
+  instance,
+  statBlock,
+}: {
+  instance: AvailableCreatureSource["instance"];
+  statBlock: CreatureStatBlockData;
+}) {
+  const { t } = useLocale();
+  const { dispatch } = useCharacter();
+  const id = instance.id;
+  const hp = trackedCreatureDisplayHp(instance, statBlock.maxHitPoints);
+  if (!hp) return null;
+  return (
+    <>
+      <HitPointsBlock
+        maxHp={statBlock.maxHitPoints}
+        currentHp={hp.current}
+        maxHpBonus={0}
+        tempMax={instance.temporaryHitPointsMax}
+        tempRemaining={instance.temporaryHitPointsRemaining}
+        onHpChange={(value) => dispatch({ type: "SET_TRACKED_CREATURE_CURRENT_HP", id, value })}
+        onMaxHpBonusApply={() => undefined}
+        onMaxHpBonusClear={() => undefined}
+        onTempChange={(max, remaining) => dispatch({ type: "SET_TRACKED_CREATURE_TEMP_HP", id, max, remaining })}
+      />
 
-          <CreatureStatBlock block={statBlock} />
-        </>
+      {statBlock.useTrackers.length > 0 ? (
+        <ul className={styles.usesList}>
+          {statBlock.useTrackers.map((tracker) => (
+            <li key={tracker.useKey}>
+              <span>{t(tracker.labelKey)}</span>
+              <NumericStepper
+                id={`companion-use-${id}-${tracker.useKey}`}
+                value={instance.featureUses[tracker.useKey] ?? tracker.maxUses}
+                min={0}
+                max={tracker.maxUses}
+                decreaseLabel={t("combat.decreaseHp")}
+                increaseLabel={t("combat.increaseHp")}
+                currentLabel={t(tracker.labelKey)}
+                onChange={(value) =>
+                  dispatch({ type: "SET_TRACKED_CREATURE_FEATURE_USE", id, useKey: tracker.useKey, value })
+                }
+                stepperClassName={styles.useStepper}
+              />
+            </li>
+          ))}
+        </ul>
       ) : null}
+
+      <CreatureStatBlock block={statBlock} />
+    </>
+  );
+}
+
+export function CreaturePane({ entry }: CreaturePaneProps) {
+  const { t, tEntity } = useLocale();
+  const { character, dispatch } = useCharacter();
+  const { definition, instance, statBlock } = entry;
+  const id = instance.id;
+  const ctx = useMemo(() => buildCreatureSourceContext(character), [character]);
+  const [castDialogOpen, setCastDialogOpen] = useState(false);
+  const summonSpellKey = definition.summonSpellKey;
+  const canSummon = useMemo(
+    () => companionSummonRequirementsMet(ctx, trackedCreatureRegistry(), instance),
+    [ctx, instance],
+  );
+  const summoned = instance.summoned === true;
+
+  function handleSummonedToggle(nextSummoned: boolean) {
+    if (summonSpellKey && nextSummoned) {
+      setCastDialogOpen(true);
+      return;
+    }
+    dispatch({ type: "SET_TRACKED_CREATURE_SUMMONED", id, summoned: nextSummoned });
+  }
+
+  return (
+    <CollapsiblePane
+      title={paneTitle(entry, tEntity)}
+      summaryActions={
+        definition.supportsDismiss && summoned ? <DismissCreatureButton id={id} dismissed={instance.dismissed} /> : null
+      }
+    >
+      <label className={styles.summonedRow}>
+        <input
+          type="checkbox"
+          checked={summoned}
+          disabled={!canSummon && !summoned}
+          onChange={(event) => handleSummonedToggle(event.target.checked)}
+        />
+        <span>{t("companions.summoned", undefined, "Summoned")}</span>
+      </label>
+
+      {summonSpellKey ? (
+        <SummonCastDialog
+          id={id}
+          summonSpellKey={summonSpellKey}
+          open={castDialogOpen}
+          onClose={() => setCastDialogOpen(false)}
+        />
+      ) : null}
+
+      {summoned && instance.dismissed ? <p className={styles.dismissed}>{t("companions.dismissed")}</p> : null}
+
+      <CreatureChoiceControls entry={entry} ctx={ctx} />
+
+      {summoned && statBlock ? <SummonedCreatureStats instance={instance} statBlock={statBlock} /> : null}
     </CollapsiblePane>
   );
 }
