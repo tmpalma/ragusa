@@ -393,134 +393,119 @@ function StructuredGearDescSections({
   ));
 }
 
-function AdventuringGearDescriptionCard({
-  entry,
-  isAttuned,
-}: {
+type ResolvedGear = NonNullable<ReturnType<typeof resolveEquipmentPick>>;
+type ResolvedGearOf<K extends ResolvedGear["kind"]> = Extract<ResolvedGear, { kind: K }>;
+
+interface GearCardProps {
   entry: AdventuringGearEntry;
-  isAttuned: boolean;
-}) {
+  title: string;
+  name: string;
+}
+
+function GearQuantityCounter({ itemKey, quantity }: { itemKey: string; quantity: number }) {
   const { dispatch } = useCharacter();
-  const { t, tEntity } = useLocale();
+  const { t } = useLocale();
+  return (
+    <div className={combatStyles.weaponResource}>
+      <ResourceCounter
+        id={`adventuring-gear-${itemKey}-quantity`}
+        label={t("equipment.gearQuantity")}
+        current={quantity}
+        decreaseLabel={t("equipment.decreaseQuantity")}
+        increaseLabel={t("equipment.increaseQuantity")}
+        currentLabel={t("equipment.currentQuantity")}
+        onChange={(value) => dispatch({ type: "SET_ADVENTURING_GEAR_QUANTITY", itemKey, value })}
+      />
+    </div>
+  );
+}
+
+function HomebrewGearCard({ entry, title, name, resolved }: GearCardProps & { resolved: ResolvedGearOf<"homebrew"> }) {
+  const { t } = useLocale();
   const { formatMass, formatProse, formatLength } = useMeasurementSystem();
   const { key: itemKey, quantity } = entry;
-  const resolved = resolveEquipmentPick(itemKey);
-  const abbreviations = currencyAbbreviations(t);
-  const name = pickDisplayName(itemKey, tEntity);
-  const title = quantity > 1 ? `${name} ×${quantity}` : name;
+  const { record, item } = resolved;
+  const weightKg = record.data.weightKg;
+  const weightLabel =
+    quantity <= 1
+      ? formatMass(item.weightLb, weightKg)
+      : t("equipment.itemWeightWithQuantity", {
+          weight: formatMass(item.weightLb * quantity, weightKg),
+          quantity,
+          unitWeight: formatMass(item.weightLb, weightKg),
+        });
+  const costLabel = formatItemCost({ ...item.cost, amount: item.cost.amount * quantity }, currencyAbbreviations(t));
+  const rangeLine = record.data.range
+    ? t("equipment.homebrewRange", {
+        range: formatHomebrewRangeLine(record.data.range, (feet, meters) => formatLength(feet, meters)),
+      })
+    : null;
+  return (
+    <AdventuringGearCollapsibleCard title={title} itemKey={itemKey} itemName={name} actionVisible>
+      <p className={combatStyles.meta}>{t(`equipment.homebrewCategory.${record.data.category}`)}</p>
+      <p className={combatStyles.spellMetaLine}>{t("equipment.itemStats", { weight: weightLabel, cost: costLabel })}</p>
+      {rangeLine ? <p className={combatStyles.spellMetaLine}>{rangeLine}</p> : null}
+      <GearQuantityCounter itemKey={itemKey} quantity={quantity} />
+      {item.desc ? (
+        <CatalogProse className={combatStyles.description}>{formatProse(item.desc)}</CatalogProse>
+      ) : (
+        <p className={styles.hint}>{t("equipment.noItemDescription")}</p>
+      )}
+    </AdventuringGearCollapsibleCard>
+  );
+}
 
-  if (!resolved) {
-    return (
-      <AdventuringGearCollapsibleCard title={title} itemKey={itemKey} itemName={name} actionVisible={false}>
-        {isHomebrewGearKey(itemKey) ? (
-          <p className={styles.hint}>{t("equipment.homebrewUnavailable")}</p>
-        ) : null}
-      </AdventuringGearCollapsibleCard>
-    );
-  }
-
-  if (resolved.kind === "homebrew") {
-    const { record, item } = resolved;
-    const category = t(`equipment.homebrewCategory.${record.data.category}`);
-    const weightLabel =
-      quantity <= 1
-        ? formatMass(item.weightLb, record.data.weightKg)
-        : t("equipment.itemWeightWithQuantity", {
-            weight: formatMass(item.weightLb * quantity, record.data.weightKg),
-            quantity,
-            unitWeight: formatMass(item.weightLb, record.data.weightKg),
-          });
-    const totalCostAmount = item.cost.amount * quantity;
-    const costLabel = formatItemCost({ ...item.cost, amount: totalCostAmount }, abbreviations);
-    const statsLine = t("equipment.itemStats", { weight: weightLabel, cost: costLabel });
-    const rangeLine = record.data.range
-      ? t("equipment.homebrewRange", {
-          range: formatHomebrewRangeLine(record.data.range, (feet, meters) => formatLength(feet, meters)),
-        })
-      : null;
-    return (
-      <AdventuringGearCollapsibleCard title={title} itemKey={itemKey} itemName={name} actionVisible>
-        <p className={combatStyles.meta}>{category}</p>
-        <p className={combatStyles.spellMetaLine}>{statsLine}</p>
-        {rangeLine ? <p className={combatStyles.spellMetaLine}>{rangeLine}</p> : null}
-        <div className={combatStyles.weaponResource}>
-          <ResourceCounter
-            id={`adventuring-gear-${itemKey}-quantity`}
-            label={t("equipment.gearQuantity")}
-            current={quantity}
-            decreaseLabel={t("equipment.decreaseQuantity")}
-            increaseLabel={t("equipment.increaseQuantity")}
-            currentLabel={t("equipment.currentQuantity")}
-            onChange={(value) => dispatch({ type: "SET_ADVENTURING_GEAR_QUANTITY", itemKey, value })}
-          />
-        </div>
-        {item.desc ? (
-          <CatalogProse className={combatStyles.description}>{formatProse(item.desc)}</CatalogProse>
-        ) : (
-          <p className={styles.hint}>{t("equipment.noItemDescription")}</p>
-        )}
-      </AdventuringGearCollapsibleCard>
-    );
-  }
-
-  if (resolved.kind === "magic") {
-    const item = resolved.item;
-    const rarity = t(`equipment.rarity.${item.rarity}`);
-    const category = t(`equipment.magicItemCategory.${item.category}`);
-    const attuneNote = attunementLabel(item, t);
-    const attuneStatus =
-      item.requiresAttunement && (isAttuned ? t("equipment.attuned") : t("equipment.notAttuned"));
-    const actionVisible = !item.requiresAttunement || isAttuned;
-    return (
-      <AdventuringGearCollapsibleCard
-        title={title}
-        itemKey={itemKey}
-        itemName={name}
-        actionVisible={actionVisible}
-      >
-        <p className={combatStyles.meta}>
-          {[rarity, category, attuneNote, attuneStatus].filter(Boolean).join(" · ")}
-        </p>
-        <p className={combatStyles.spellMetaLine}>{formatMagicItemWeight(item.weightLb, quantity, t, formatMass)}</p>
-        <div className={combatStyles.weaponResource}>
-          <ResourceCounter
-            id={`adventuring-gear-${itemKey}-quantity`}
-            label={t("equipment.gearQuantity")}
-            current={quantity}
-            decreaseLabel={t("equipment.decreaseQuantity")}
-            increaseLabel={t("equipment.increaseQuantity")}
-            currentLabel={t("equipment.currentQuantity")}
-            onChange={(value) => dispatch({ type: "SET_ADVENTURING_GEAR_QUANTITY", itemKey, value })}
-          />
-        </div>
-        <GenericVariantDescription desc={tEntity("catalog.magicItems", itemKey, "desc", item.desc)} />
-      </AdventuringGearCollapsibleCard>
-    );
-  }
-
+function MagicGearCard({
+  entry,
+  title,
+  name,
+  resolved,
+  isAttuned,
+}: GearCardProps & { resolved: ResolvedGearOf<"magic">; isAttuned: boolean }) {
+  const { t, tEntity } = useLocale();
+  const { formatMass } = useMeasurementSystem();
+  const { key: itemKey, quantity } = entry;
   const item = resolved.item;
-  const category = t(`equipment.gearCategory.${item.category}`);
-  const statsLine = isGearPack(itemKey)
+  const attuneStatus = item.requiresAttunement && (isAttuned ? t("equipment.attuned") : t("equipment.notAttuned"));
+  const meta = [
+    t(`equipment.rarity.${item.rarity}`),
+    t(`equipment.magicItemCategory.${item.category}`),
+    attunementLabel(item, t),
+    attuneStatus,
+  ];
+  return (
+    <AdventuringGearCollapsibleCard
+      title={title}
+      itemKey={itemKey}
+      itemName={name}
+      actionVisible={!item.requiresAttunement || isAttuned}
+    >
+      <p className={combatStyles.meta}>{meta.filter(Boolean).join(" · ")}</p>
+      <p className={combatStyles.spellMetaLine}>{formatMagicItemWeight(item.weightLb, quantity, t, formatMass)}</p>
+      <GearQuantityCounter itemKey={itemKey} quantity={quantity} />
+      <GenericVariantDescription desc={tEntity("catalog.magicItems", itemKey, "desc", item.desc)} />
+    </AdventuringGearCollapsibleCard>
+  );
+}
+
+function MundaneGearCard({ entry, title, name, resolved }: GearCardProps & { resolved: ResolvedGearOf<"gear"> }) {
+  const { t, tEntity } = useLocale();
+  const { formatMass, formatProse } = useMeasurementSystem();
+  const { key: itemKey, quantity } = entry;
+  const item = resolved.item;
+  const abbreviations = currencyAbbreviations(t);
+  const isPack = isGearPack(itemKey);
+  const statsLine = isPack
     ? formatGearEntryPhysicalStats(entry, item.weightLb, abbreviations, t, formatMass)
     : formatGearPhysicalStats(item.weightLb, quantity, item.cost, abbreviations, t, formatMass);
   const structuredParts = hasStructuredGearDesc(item.desc) ? parseStructuredGearDesc(item.desc) : null;
 
   return (
     <AdventuringGearCollapsibleCard title={title} itemKey={itemKey} itemName={name} actionVisible>
-      <p className={combatStyles.meta}>{category}</p>
+      <p className={combatStyles.meta}>{t(`equipment.gearCategory.${item.category}`)}</p>
       <p className={combatStyles.spellMetaLine}>{statsLine}</p>
-      <div className={combatStyles.weaponResource}>
-        <ResourceCounter
-          id={`adventuring-gear-${itemKey}-quantity`}
-          label={t("equipment.gearQuantity")}
-          current={quantity}
-          decreaseLabel={t("equipment.decreaseQuantity")}
-          increaseLabel={t("equipment.increaseQuantity")}
-          currentLabel={t("equipment.currentQuantity")}
-          onChange={(value) => dispatch({ type: "SET_ADVENTURING_GEAR_QUANTITY", itemKey, value })}
-        />
-      </div>
-      {isGearPack(itemKey) ? <PackSuppliesCounters entry={entry} /> : null}
+      <GearQuantityCounter itemKey={itemKey} quantity={quantity} />
+      {isPack ? <PackSuppliesCounters entry={entry} /> : null}
       {structuredParts ? <StructuredGearDescSections parts={structuredParts} t={t} /> : null}
       {!structuredParts && item.desc ? (
         <CatalogProse className={combatStyles.description}>
@@ -530,6 +515,32 @@ function AdventuringGearDescriptionCard({
       {!structuredParts && !item.desc ? <p className={styles.hint}>{t("equipment.noItemDescription")}</p> : null}
     </AdventuringGearCollapsibleCard>
   );
+}
+
+function AdventuringGearDescriptionCard({
+  entry,
+  isAttuned,
+}: {
+  entry: AdventuringGearEntry;
+  isAttuned: boolean;
+}) {
+  const { t, tEntity } = useLocale();
+  const { key: itemKey, quantity } = entry;
+  const resolved = resolveEquipmentPick(itemKey);
+  const name = pickDisplayName(itemKey, tEntity);
+  const title = quantity > 1 ? `${name} ×${quantity}` : name;
+  const cardProps = { entry, title, name };
+
+  if (!resolved) {
+    return (
+      <AdventuringGearCollapsibleCard title={title} itemKey={itemKey} itemName={name} actionVisible={false}>
+        {isHomebrewGearKey(itemKey) ? <p className={styles.hint}>{t("equipment.homebrewUnavailable")}</p> : null}
+      </AdventuringGearCollapsibleCard>
+    );
+  }
+  if (resolved.kind === "homebrew") return <HomebrewGearCard {...cardProps} resolved={resolved} />;
+  if (resolved.kind === "magic") return <MagicGearCard {...cardProps} resolved={resolved} isAttuned={isAttuned} />;
+  return <MundaneGearCard {...cardProps} resolved={resolved} />;
 }
 
 export function AdventuringGearSection() {

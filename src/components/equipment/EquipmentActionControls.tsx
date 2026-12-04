@@ -152,148 +152,158 @@ function StructuredGearDescSections({
   ));
 }
 
-function EquipmentActionDisplayCard({ display }: { display: EquipmentActionDisplay }) {
+type DisplayOf<K extends EquipmentActionDisplay["kind"]> = Extract<EquipmentActionDisplay, { kind: K }>;
+
+/** An embedded charges counter labelled with the item name. */
+function EquipmentChargesCounter({
+  id,
+  name,
+  current,
+  max,
+  onChange,
+}: {
+  id: string;
+  name: string;
+  current: number;
+  max: number;
+  onChange: (value: number) => void;
+}) {
+  const { t } = useLocale();
+  return (
+    <div className={`${combatStyles.embeddedTracker} ${combatStyles.weaponResource}`}>
+      <ResourceCounter
+        id={id}
+        label={name}
+        current={current}
+        max={max}
+        decreaseLabel={t("equipment.decreaseCharges", { item: name })}
+        increaseLabel={t("equipment.increaseCharges", { item: name })}
+        currentLabel={t("equipment.currentCharges", { item: name })}
+        onChange={onChange}
+      />
+    </div>
+  );
+}
+
+function magicGearMetaLine(
+  catalogItem: ReturnType<typeof findMagicItem>,
+  isAttuned: boolean,
+  t: ReturnType<typeof useLocale>["t"],
+): string {
+  if (!catalogItem) return "";
+  const attuneStatus =
+    catalogItem.requiresAttunement && (isAttuned ? t("equipment.attuned") : t("equipment.notAttuned"));
+  return [
+    t(`equipment.rarity.${catalogItem.rarity}`),
+    t(`equipment.magicItemCategory.${catalogItem.category}`),
+    attunementLabel(catalogItem, t),
+    attuneStatus,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+function findMagicItem(catalogKey: string) {
+  return findByKey(MAGIC_ITEMS, catalogKey);
+}
+
+function MagicGearActionCard({ display }: { display: DisplayOf<"gear-magic"> }) {
   const { character, dispatch } = useCharacter();
   const { t, tEntity } = useLocale();
-  const { formatMass, formatProse } = useMeasurementSystem();
+  const { formatMass } = useMeasurementSystem();
+  const catalogItem = findMagicItem(display.catalogKey);
+  const name = tEntity("catalog.magicItems", display.catalogKey, "name", catalogItem?.name ?? display.catalogKey);
+  const chargeMax = magicItemChargeMax(display.catalogKey);
+
+  return (
+    <article className={combatStyles.card}>
+      <h4 className={combatStyles.featureCardTitle}>{name}</h4>
+      <p className={combatStyles.meta}>{magicGearMetaLine(catalogItem, display.isAttuned, t)}</p>
+      {catalogItem ? (
+        <p className={combatStyles.spellMetaLine}>
+          {formatMagicItemWeight(catalogItem.weightLb, display.quantity, t, formatMass)}
+        </p>
+      ) : null}
+      {chargeMax != null ? (
+        <EquipmentChargesCounter
+          id={`equipment-action-charges-${display.catalogKey}`}
+          name={name}
+          current={currentMagicItemCharges(character.magicItemChargeRemaining, display.catalogKey, chargeMax)}
+          max={chargeMax}
+          onChange={(value) =>
+            dispatch({ type: "SET_MAGIC_ITEM_CHARGE_REMAINING", itemKey: display.catalogKey, value })
+          }
+        />
+      ) : null}
+      <GenericVariantDescription
+        desc={tEntity("catalog.magicItems", display.catalogKey, "desc", catalogItem?.desc ?? "")}
+      />
+      <EquipmentRestUseTrackers
+        pools={equipmentRestUsePoolsForMagicItem(display.catalogKey)}
+        storageKeyForPool={(pool) => gearRestUsesStorageKey(display.catalogKey, pool.id)}
+        idPrefix={`equipment-action-${display.catalogKey}`}
+        featureName={name}
+      />
+    </article>
+  );
+}
+
+function MundaneGearActionCard({ display }: { display: DisplayOf<"gear-mundane"> }) {
+  const { t, tEntity } = useLocale();
+  const { formatProse } = useMeasurementSystem();
+  const resolved = resolveEquipmentPick(display.catalogKey);
+  if (resolved?.kind !== "gear" && resolved?.kind !== "homebrew") return null;
+  const isHomebrew = resolved.kind === "homebrew";
+  const name = isHomebrew
+    ? resolved.record.data.name
+    : tEntity("catalog.adventuringGear", display.catalogKey, "name", resolved.item.name);
+  const category = isHomebrew
+    ? t(`equipment.homebrewCategory.${resolved.record.data.category}`)
+    : t(`equipment.gearCategory.${resolved.item.category}`);
+  const plainDesc = isHomebrew
+    ? resolved.record.data.description
+    : tEntity("catalog.adventuringGear", display.catalogKey, "desc", display.plainDesc ?? "");
+
+  return (
+    <article className={combatStyles.card}>
+      <h4 className={combatStyles.featureCardTitle}>{name}</h4>
+      <p className={combatStyles.meta}>{category}</p>
+      {display.structuredParts ? <StructuredGearDescSections parts={display.structuredParts} t={t} /> : null}
+      {!display.structuredParts && display.plainDesc ? (
+        <CatalogProse className={combatStyles.description}>{formatProse(plainDesc)}</CatalogProse>
+      ) : null}
+    </article>
+  );
+}
+
+function ArmoryActionCard({ display }: { display: DisplayOf<"armory"> }) {
+  const { character, dispatch } = useCharacter();
+  const { t, tEntity } = useLocale();
 
   const armoryChargeTracker = useMemo(() => {
-    if (display.kind !== "armory") return null;
-    const weapons =
-      display.pieceKind === "weapon"
-        ? character.weapons.filter((piece) => piece.id === display.instanceId)
-        : [];
-    const armor =
-      display.pieceKind === "armor"
-        ? character.armor.filter((piece) => piece.id === display.instanceId)
-        : [];
+    const isPiece = (piece: { id: string }) => piece.id === display.instanceId;
+    const weapons = display.pieceKind === "weapon" ? character.weapons.filter(isPiece) : [];
+    const armor = display.pieceKind === "armor" ? character.armor.filter(isPiece) : [];
     return collectArmoryChargeTrackers({ weapons, armor })[0] ?? null;
   }, [character.armor, character.weapons, display]);
-
-  if (display.kind === "gear-magic") {
-    const catalogItem = findByKey(MAGIC_ITEMS, display.catalogKey);
-    const name = tEntity("catalog.magicItems", display.catalogKey, "name", catalogItem?.name ?? display.catalogKey);
-    const rarity = catalogItem ? t(`equipment.rarity.${catalogItem.rarity}`) : "";
-    const category = catalogItem ? t(`equipment.magicItemCategory.${catalogItem.category}`) : "";
-    const attuneNote = catalogItem ? attunementLabel(catalogItem, t) : null;
-    const attuneStatus =
-      catalogItem?.requiresAttunement &&
-      (display.isAttuned ? t("equipment.attuned") : t("equipment.notAttuned"));
-    const chargeMax = magicItemChargeMax(display.catalogKey);
-    const chargeCurrent =
-      chargeMax != null
-        ? currentMagicItemCharges(
-            character.magicItemChargeRemaining,
-            display.catalogKey,
-            chargeMax,
-          )
-        : null;
-
-    return (
-      <article className={combatStyles.card}>
-        <h4 className={combatStyles.featureCardTitle}>{name}</h4>
-        <p className={combatStyles.meta}>{[rarity, category, attuneNote, attuneStatus].filter(Boolean).join(" · ")}</p>
-        {catalogItem ? (
-          <p className={combatStyles.spellMetaLine}>
-            {formatMagicItemWeight(catalogItem.weightLb, display.quantity, t, formatMass)}
-          </p>
-        ) : null}
-        {chargeMax != null && chargeCurrent != null ? (
-          <div className={`${combatStyles.embeddedTracker} ${combatStyles.weaponResource}`}>
-            <ResourceCounter
-              id={`equipment-action-charges-${display.catalogKey}`}
-              label={name}
-              current={chargeCurrent}
-              max={chargeMax}
-              decreaseLabel={t("equipment.decreaseCharges", { item: name })}
-              increaseLabel={t("equipment.increaseCharges", { item: name })}
-              currentLabel={t("equipment.currentCharges", { item: name })}
-              onChange={(value) =>
-                dispatch({
-                  type: "SET_MAGIC_ITEM_CHARGE_REMAINING",
-                  itemKey: display.catalogKey,
-                  value,
-                })
-              }
-            />
-          </div>
-        ) : null}
-        <GenericVariantDescription
-          desc={tEntity("catalog.magicItems", display.catalogKey, "desc", catalogItem?.desc ?? "")}
-        />
-        <EquipmentRestUseTrackers
-          pools={equipmentRestUsePoolsForMagicItem(display.catalogKey)}
-          storageKeyForPool={(pool) => gearRestUsesStorageKey(display.catalogKey, pool.id)}
-          idPrefix={`equipment-action-${display.catalogKey}`}
-          featureName={name}
-        />
-      </article>
-    );
-  }
-
-  if (display.kind === "gear-mundane") {
-    const resolved = resolveEquipmentPick(display.catalogKey);
-    if (resolved?.kind !== "gear" && resolved?.kind !== "homebrew") return null;
-    const item = resolved.item;
-    const name =
-      resolved.kind === "homebrew"
-        ? resolved.record.data.name
-        : tEntity("catalog.adventuringGear", display.catalogKey, "name", item.name);
-    const category =
-      resolved.kind === "homebrew"
-        ? t(`equipment.homebrewCategory.${resolved.record.data.category}`)
-        : t(`equipment.gearCategory.${item.category}`);
-
-    return (
-      <article className={combatStyles.card}>
-        <h4 className={combatStyles.featureCardTitle}>{name}</h4>
-        <p className={combatStyles.meta}>{category}</p>
-        {display.structuredParts ? <StructuredGearDescSections parts={display.structuredParts} t={t} /> : null}
-        {!display.structuredParts && display.plainDesc ? (
-          <CatalogProse className={combatStyles.description}>
-            {formatProse(
-              resolved.kind === "homebrew"
-                ? resolved.record.data.description
-                : tEntity("catalog.adventuringGear", display.catalogKey, "desc", display.plainDesc),
-            )}
-          </CatalogProse>
-        ) : null}
-      </article>
-    );
-  }
 
   const variant = findGenericVariant(display.variantKey);
   const name = armoryEquipmentActionDisplayName(display, tEntity);
   const rarity = display.rarity ? t(variantRarityLocaleKey(display.rarity), undefined, display.rarity) : "";
   const attune = variant?.requiresAttunement ? t("equipment.attunement") : null;
 
-  const armoryChargeCurrent = armoryChargeTracker
-    ? (character.featSpellUses[armoryChargeTracker.storageKey] ?? armoryChargeTracker.maxUses)
-    : null;
-
   return (
     <article className={combatStyles.card}>
       <h4 className={combatStyles.featureCardTitle}>{name}</h4>
       <p className={combatStyles.meta}>{[rarity, attune].filter(Boolean).join(" · ")}</p>
-      {armoryChargeTracker && armoryChargeCurrent != null ? (
-        <div className={`${combatStyles.embeddedTracker} ${combatStyles.weaponResource}`}>
-          <ResourceCounter
-            id={`equipment-action-armory-charges-${display.instanceId}`}
-            label={name}
-            current={armoryChargeCurrent}
-            max={armoryChargeTracker.maxUses}
-            decreaseLabel={t("equipment.decreaseCharges", { item: name })}
-            increaseLabel={t("equipment.increaseCharges", { item: name })}
-            currentLabel={t("equipment.currentCharges", { item: name })}
-            onChange={(value) =>
-              dispatch({
-                type: "SET_FEAT_SPELL_USES",
-                featKey: armoryChargeTracker.storageKey,
-                value,
-              })
-            }
-          />
-        </div>
+      {armoryChargeTracker ? (
+        <EquipmentChargesCounter
+          id={`equipment-action-armory-charges-${display.instanceId}`}
+          name={name}
+          current={character.featSpellUses[armoryChargeTracker.storageKey] ?? armoryChargeTracker.maxUses}
+          max={armoryChargeTracker.maxUses}
+          onChange={(value) => dispatch({ type: "SET_FEAT_SPELL_USES", featKey: armoryChargeTracker.storageKey, value })}
+        />
       ) : null}
       <GenericVariantDescription
         desc={tEntity("catalog.genericVariants", display.variantKey, "desc", variant?.desc ?? "")}
@@ -306,6 +316,12 @@ function EquipmentActionDisplayCard({ display }: { display: EquipmentActionDispl
       />
     </article>
   );
+}
+
+function EquipmentActionDisplayCard({ display }: { display: EquipmentActionDisplay }) {
+  if (display.kind === "gear-magic") return <MagicGearActionCard display={display} />;
+  if (display.kind === "gear-mundane") return <MundaneGearActionCard display={display} />;
+  return <ArmoryActionCard display={display} />;
 }
 
 export function EquipmentActionDescriptionsList() {
