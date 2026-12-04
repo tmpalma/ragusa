@@ -4,6 +4,7 @@ import { ConfirmRemoveButton } from "../confirm/ConfirmRemoveButton";
 import { useLocale } from "../../i18n/LocaleContext";
 import { Combobox, type ComboboxOption } from "./Combobox";
 import styles from "./Form.module.css";
+import { shouldHideComboboxLabel } from "./comboboxLabelVisibility";
 
 function removeConfirmItemName(
   key: string,
@@ -47,28 +48,6 @@ export interface CappedPickListProps {
   /** Stack toolbar, combobox, and Add vertically with extra gap. */
   stackedAddRow?: boolean;
   groupLabelClassName?: string;
-}
-
-function shouldHideComboboxLabel(groupLabel: string, comboboxLabel: string): boolean {
-  const group = groupLabel.trim().toLowerCase();
-  const combo = comboboxLabel.trim().toLowerCase();
-  if (!combo) return true;
-  if (!group) return false;
-  if (group === combo) return true;
-  if (group.startsWith(combo)) return true;
-
-  const tokens = group.replace(/[()/—–-]/g, " ").split(/\s+/).filter(Boolean);
-  for (const token of tokens) {
-    if (token === combo) return true;
-    if (token === `${combo}s`) return true;
-    if (token.endsWith("s") && token.slice(0, -1) === combo) return true;
-    if (token.length > combo.length && token.startsWith(combo)) return true;
-  }
-
-  const firstToken = tokens[0];
-  if (firstToken && combo.startsWith(firstToken) && firstToken.length >= 4) return true;
-
-  return false;
 }
 
 export function CappedPickList({

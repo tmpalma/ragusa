@@ -43,6 +43,150 @@ export interface ClassSpellPickSectionProps {
   isMulticlass: boolean;
 }
 
+type PickKind = "cantrip" | "spell" | "spellbook";
+
+const PICK_ACTION_TYPES = {
+  cantrip: {
+    add: ["ADD_CLASS_CANTRIP_PICK", "ADD_CANTRIP_PICK"],
+    remove: ["REMOVE_CLASS_CANTRIP_PICK", "REMOVE_CANTRIP_PICK"],
+  },
+  spell: {
+    add: ["ADD_CLASS_SPELL_PICK", "ADD_SPELL_PICK"],
+    remove: ["REMOVE_CLASS_SPELL_PICK", "REMOVE_SPELL_PICK"],
+  },
+  spellbook: {
+    add: ["ADD_CLASS_SPELLBOOK_PICK", "ADD_SPELLBOOK_PICK"],
+    remove: ["REMOVE_CLASS_SPELLBOOK_PICK", "REMOVE_SPELLBOOK_PICK"],
+  },
+} as const;
+
+/** The per-class action for a multiclass character, or the single-class action otherwise. */
+function classPickAction(
+  kind: PickKind,
+  op: "add" | "remove",
+  classKey: string,
+  isMulticlass: boolean,
+  spellKey: string,
+): CharacterAction {
+  const [perClassType, singleClassType] = PICK_ACTION_TYPES[kind][op];
+  return isMulticlass ? { type: perClassType, classKey, spellKey } : { type: singleClassType, spellKey };
+}
+
+/** Every spell in the spellbook: this class's picks when multiclassed, else all spellbook lists. */
+function knownSpellbookKeys(character: Character, classKey: string, isMulticlass: boolean): string[] {
+  if (isMulticlass) return spellbookPicksForClass(character, classKey);
+  return allSpellbookKeys({
+    spellbookPicks: character.spellbookPicks,
+    spellbookExtraPicks: character.spellbookExtraPicks,
+    subclassSpellbookPicks: character.subclassSpellbookPicks,
+  });
+}
+
+function ClassWizardSpellbook({
+  character,
+  classKey,
+  classLevel,
+  limits,
+  spellbookOptions,
+  selectedSpellbookPicks,
+  dispatch,
+  pickHandlers,
+}: {
+  character: Character;
+  classKey: string;
+  classLevel: number;
+  limits: SpellPickLimits;
+  spellbookOptions: string[];
+  selectedSpellbookPicks: string[];
+  dispatch: React.Dispatch<CharacterAction>;
+  pickHandlers: (kind: PickKind) => { onAdd: (spellKey: string) => void; onRemove: (spellKey: string) => void };
+}) {
+  const { t, tGlossary } = useLocale();
+  const subclassData = findSubclass(classKey, subclassKeyForClass(character, classKey));
+  const subclassSpellbookMax = subclassSpellbookPickCount(subclassData, classLevel);
+  const subclassSpellbookGrants = subclassSpellbookPickGrants(subclassData, classLevel);
+  const subclassSpellbookSchool = subclassSpellbookGrants[0]?.school;
+  const subclassSpellbookAllowed = subclassSpellbookGrants.flatMap((grant) =>
+    subclassSpellbookPickOptions(classKey, grant.school, grant.maxSpellLevel, classLevel),
+  );
+  const displayKeys = wizardSpellbookDisplayKeys(character, classKey);
+
+  return (
+    <WizardSpellbookSection
+      id={`wizard-spellbook-${classKey}`}
+      progressionSpellKeys={wizardProgressionSpellbookKeys(character, classKey)}
+      copiedSpellKeys={wizardCopiedSpellbookKeys(character)}
+      copyOptions={spellbookOptions}
+      copyExcludeKeys={displayKeys}
+      onCopyAdd={(spellKey) => dispatch({ type: "ADD_SPELLBOOK_EXTRA_PICK", spellKey })}
+      onRemove={(spellKey) => {
+        const action = spellbookRemoveAction(character, spellKey, classKey);
+        if (action) dispatch(action);
+      }}
+      knownSpellsPicker={
+        limits.spellbookSlots > 0 ? (
+          <SpellCappedPickList
+            id={`spellbook-pick-select-${classKey}`}
+            showSelectedList={false}
+            groupLabel={t("spells.chooseSpellbook", {
+              count: selectedSpellbookPicks.length,
+              max: limits.spellbookSlots,
+            })}
+            comboboxLabel={t("spells.spell")}
+            allowedOptions={spellbookOptions}
+            selectedKeys={selectedSpellbookPicks}
+            maxCount={limits.spellbookSlots}
+            excludeKeys={displayKeys}
+            {...pickHandlers("spellbook")}
+          />
+        ) : null
+      }
+      subclassSavantPicker={
+        subclassSpellbookMax > 0 ? (
+          <SpellCappedPickList
+            id={`subclass-spellbook-pick-select-${classKey}`}
+            showSelectedList={false}
+            groupLabel={t("spells.chooseSubclassSpellbook", {
+              school: subclassSpellbookSchool
+                ? tGlossary("spellSchool", subclassSpellbookSchool)
+                : subclassSpellbookSchool ?? "",
+              count: character.subclassSpellbookPicks.length,
+              max: subclassSpellbookMax,
+            })}
+            comboboxLabel={t("spells.spell")}
+            allowedOptions={subclassSpellbookAllowed}
+            selectedKeys={character.subclassSpellbookPicks}
+            maxCount={subclassSpellbookMax}
+            excludeKeys={displayKeys}
+            onAdd={(spellKey) => dispatch({ type: "ADD_SUBCLASS_SPELLBOOK_PICK", spellKey })}
+            onRemove={(spellKey) => dispatch({ type: "REMOVE_SUBCLASS_SPELLBOOK_PICK", spellKey })}
+          />
+        ) : null
+      }
+    />
+  );
+}
+
+function ClassSpellSectionHeading({
+  classKey,
+  classLevel,
+  isMulticlass,
+}: {
+  classKey: string;
+  classLevel: number;
+  isMulticlass: boolean;
+}) {
+  const { t, tEntity } = useLocale();
+  const classLabel = tEntity("catalog.classes", classKey, "name", findByKey(CLASSES, classKey)?.name ?? classKey);
+  return (
+    <p className={isMulticlass ? styles.multiclassClassHeading : styles.groupLabel}>
+      {isMulticlass
+        ? t("spells.classAtLevel", { className: classLabel, level: classLevel })
+        : t("spells.classSpellSection", { className: classLabel })}
+    </p>
+  );
+}
+
 export function ClassSpellPickSection({
   character,
   classKey,
@@ -53,7 +197,7 @@ export function ClassSpellPickSection({
   dispatch,
   isMulticlass,
 }: ClassSpellPickSectionProps) {
-  const { t, tEntity, tGlossary } = useLocale();
+  const { t } = useLocale();
 
   const classData = findByKey(CLASSES, classKey);
   const subclassKey = subclassKeyForClass(character, classKey);
@@ -77,50 +221,19 @@ export function ClassSpellPickSection({
     [classData, classLevel, subclassData, ownedSpellKeys, selectedSpellbookPicks],
   );
 
-  const subclassSpellbookMax = subclassSpellbookPickCount(subclassData, classLevel);
-  const subclassSpellbookGrants = subclassSpellbookPickGrants(subclassData, classLevel);
-  const subclassSpellbookSchool = subclassSpellbookGrants[0]?.school;
-  const subclassSpellbookAllowed = subclassSpellbookGrants.flatMap((grant) =>
-    subclassSpellbookPickOptions(classKey, grant.school, grant.maxSpellLevel, classLevel),
+  const spellbookKnownKeys = useMemo(
+    () => knownSpellbookKeys(character, classKey, isMulticlass),
+    [character, classKey, isMulticlass],
   );
-
-  const spellbookKnownKeys = useMemo(() => {
-    const spellbookPicks = isMulticlass
-      ? spellbookPicksForClass(character, classKey)
-      : allSpellbookKeys({
-          spellbookPicks: character.spellbookPicks,
-          spellbookExtraPicks: character.spellbookExtraPicks,
-          subclassSpellbookPicks: character.subclassSpellbookPicks,
-        });
-    if (isWizard && isMulticlass) return spellbookPicks;
-    if (isWizard) {
-      return allSpellbookKeys({
-        spellbookPicks: character.spellbookPicks,
-        spellbookExtraPicks: character.spellbookExtraPicks,
-        subclassSpellbookPicks: character.subclassSpellbookPicks,
-      });
-    }
-    return spellbookPicks;
-  }, [character, classKey, isMulticlass, isWizard]);
 
   const preparedOptions = useMemo(
     () =>
       filterOwnedSpellPickOptions(
-        isWizard
-          ? spellbookKnownKeys
-          : preparedSpellPickOptions(classKey, classLevel, subclassKey),
+        isWizard ? spellbookKnownKeys : preparedSpellPickOptions(classKey, classLevel, subclassKey),
         ownedSpellKeys,
         isWizard ? [...selectedSpellPicks, ...spellbookKnownKeys] : selectedSpellPicks,
       ),
-    [
-      classKey,
-      classLevel,
-      isWizard,
-      ownedSpellKeys,
-      selectedSpellPicks,
-      spellbookKnownKeys,
-      subclassKey,
-    ],
+    [classKey, classLevel, isWizard, ownedSpellKeys, selectedSpellPicks, spellbookKnownKeys, subclassKey],
   );
 
   const cantripOptions = useMemo(
@@ -133,77 +246,23 @@ export function ClassSpellPickSection({
     [classKey, classLevel, character, ownedSpellKeys, selectedCantripPicks],
   );
 
-  const classLabel = tEntity("catalog.classes", classKey, "name", classData?.name ?? classKey);
-
   const hasSubclassSpellcasting = grantSpellcastingEffect(subclassData, classLevel) != null;
-  const showPickers = classSpellPickSectionHasContent(
-    limits,
-    summary,
-    listMode,
-    hasSubclassSpellcasting,
-  );
+  if (!classSpellPickSectionHasContent(limits, summary, listMode, hasSubclassSpellcasting)) return null;
 
-  if (!showPickers) return null;
-
-  function addCantripPick(spellKey: string) {
-    if (isMulticlass) {
-      dispatch({ type: "ADD_CLASS_CANTRIP_PICK", classKey, spellKey });
-      return;
-    }
-    dispatch({ type: "ADD_CANTRIP_PICK", spellKey });
-  }
-
-  function removeCantripPick(spellKey: string) {
-    if (isMulticlass) {
-      dispatch({ type: "REMOVE_CLASS_CANTRIP_PICK", classKey, spellKey });
-      return;
-    }
-    dispatch({ type: "REMOVE_CANTRIP_PICK", spellKey });
-  }
-
-  function addSpellPick(spellKey: string) {
-    if (isMulticlass) {
-      dispatch({ type: "ADD_CLASS_SPELL_PICK", classKey, spellKey });
-      return;
-    }
-    dispatch({ type: "ADD_SPELL_PICK", spellKey });
-  }
-
-  function removeSpellPick(spellKey: string) {
-    if (isMulticlass) {
-      dispatch({ type: "REMOVE_CLASS_SPELL_PICK", classKey, spellKey });
-      return;
-    }
-    dispatch({ type: "REMOVE_SPELL_PICK", spellKey });
-  }
-
-  function addSpellbookPick(spellKey: string) {
-    if (isMulticlass) {
-      dispatch({ type: "ADD_CLASS_SPELLBOOK_PICK", classKey, spellKey });
-      return;
-    }
-    dispatch({ type: "ADD_SPELLBOOK_PICK", spellKey });
-  }
-
-  function removeSpellbookPick(spellKey: string) {
-    if (isMulticlass) {
-      dispatch({ type: "REMOVE_CLASS_SPELLBOOK_PICK", classKey, spellKey });
-      return;
-    }
-    dispatch({ type: "REMOVE_SPELLBOOK_PICK", spellKey });
-  }
+  const pickHandlers = (kind: PickKind) => ({
+    onAdd: (spellKey: string) => dispatch(classPickAction(kind, "add", classKey, isMulticlass, spellKey)),
+    onRemove: (spellKey: string) => dispatch(classPickAction(kind, "remove", classKey, isMulticlass, spellKey)),
+  });
+  const showCantripPicker = limits.cantripSlots > 0 && isMulticlass;
+  const spellPickLabelKey = listMode === "known" ? "spells.chooseKnown" : "spells.choosePrepared";
 
   return (
     <div className={isMulticlass ? styles.multiclassClassSection : styles.pickerGroup}>
-      <p className={isMulticlass ? styles.multiclassClassHeading : styles.groupLabel}>
-        {isMulticlass
-          ? t("spells.classAtLevel", { className: classLabel, level: classLevel })
-          : t("spells.classSpellSection", { className: classLabel })}
-      </p>
+      <ClassSpellSectionHeading classKey={classKey} classLevel={classLevel} isMulticlass={isMulticlass} />
 
       {isMulticlass && classKey === "warlock" ? <WarlockPactSpellBlocks embedded /> : null}
 
-      {limits.cantripSlots > 0 && isMulticlass ? (
+      {showCantripPicker ? (
         <SpellCappedPickList
           id={`cantrip-pick-select-${classKey}`}
           groupLabel={t("spells.chooseCantrips", {
@@ -214,101 +273,38 @@ export function ClassSpellPickSection({
           allowedOptions={cantripOptions}
           selectedKeys={selectedCantripPicks}
           maxCount={limits.cantripSlots}
-          onAdd={addCantripPick}
-          onRemove={removeCantripPick}
+          {...pickHandlers("cantrip")}
         />
       ) : null}
 
-      {isWizard && limits.cantripSlots > 0 && isMulticlass ? (
-        <div className={styles.spellPickerSpacer} aria-hidden="true" />
-      ) : null}
+      {isWizard && showCantripPicker ? <div className={styles.spellPickerSpacer} aria-hidden="true" /> : null}
 
       {isWizard ? (
-        <>
-          <WizardSpellbookSection
-            id={`wizard-spellbook-${classKey}`}
-            progressionSpellKeys={wizardProgressionSpellbookKeys(character, classKey)}
-            copiedSpellKeys={wizardCopiedSpellbookKeys(character)}
-            copyOptions={spellbookOptions}
-            copyExcludeKeys={wizardSpellbookDisplayKeys(character, classKey)}
-            onCopyAdd={(spellKey) => dispatch({ type: "ADD_SPELLBOOK_EXTRA_PICK", spellKey })}
-            onRemove={(spellKey) => {
-              const action = spellbookRemoveAction(character, spellKey, classKey);
-              if (action) dispatch(action);
-            }}
-            knownSpellsPicker={
-              limits.spellbookSlots > 0 ? (
-                <SpellCappedPickList
-                  id={`spellbook-pick-select-${classKey}`}
-                  showSelectedList={false}
-                  groupLabel={t("spells.chooseSpellbook", {
-                    count: selectedSpellbookPicks.length,
-                    max: limits.spellbookSlots,
-                  })}
-                  comboboxLabel={t("spells.spell")}
-                  allowedOptions={spellbookOptions}
-                  selectedKeys={selectedSpellbookPicks}
-                  maxCount={limits.spellbookSlots}
-                  excludeKeys={wizardSpellbookDisplayKeys(character, classKey)}
-                  onAdd={addSpellbookPick}
-                  onRemove={removeSpellbookPick}
-                />
-              ) : null
-            }
-            subclassSavantPicker={
-              subclassSpellbookMax > 0 ? (
-                <SpellCappedPickList
-                  id={`subclass-spellbook-pick-select-${classKey}`}
-                  showSelectedList={false}
-                  groupLabel={t("spells.chooseSubclassSpellbook", {
-                    school: subclassSpellbookSchool
-                      ? tGlossary("spellSchool", subclassSpellbookSchool)
-                      : subclassSpellbookSchool ?? "",
-                    count: character.subclassSpellbookPicks.length,
-                    max: subclassSpellbookMax,
-                  })}
-                  comboboxLabel={t("spells.spell")}
-                  allowedOptions={subclassSpellbookAllowed}
-                  selectedKeys={character.subclassSpellbookPicks}
-                  maxCount={subclassSpellbookMax}
-                  excludeKeys={wizardSpellbookDisplayKeys(character, classKey)}
-                  onAdd={(spellKey) => dispatch({ type: "ADD_SUBCLASS_SPELLBOOK_PICK", spellKey })}
-                  onRemove={(spellKey) =>
-                    dispatch({ type: "REMOVE_SUBCLASS_SPELLBOOK_PICK", spellKey })
-                  }
-                />
-              ) : null
-            }
-          />
-        </>
+        <ClassWizardSpellbook
+          character={character}
+          classKey={classKey}
+          classLevel={classLevel}
+          limits={limits}
+          spellbookOptions={spellbookOptions}
+          selectedSpellbookPicks={selectedSpellbookPicks}
+          dispatch={dispatch}
+          pickHandlers={pickHandlers}
+        />
       ) : null}
 
-      {isWizard && limits.spellSlots > 0 ? (
-        <div className={styles.spellPickerSpacer} aria-hidden="true" />
-      ) : null}
+      {isWizard && limits.spellSlots > 0 ? <div className={styles.spellPickerSpacer} aria-hidden="true" /> : null}
 
       {limits.spellSlots > 0 ? (
         <SpellCappedPickList
           id={`spell-pick-select-${classKey}`}
-          groupLabel={
-            listMode === "known"
-              ? t("spells.chooseKnown", {
-                  count: selectedSpellPicks.length,
-                  max: limits.spellSlots,
-                })
-              : t("spells.choosePrepared", {
-                  count: selectedSpellPicks.length,
-                  max: limits.spellSlots,
-                })
-          }
+          groupLabel={t(spellPickLabelKey, { count: selectedSpellPicks.length, max: limits.spellSlots })}
           comboboxLabel={t("spells.spell")}
           allowedOptions={preparedOptions}
           selectedKeys={selectedSpellPicks}
           maxCount={limits.spellSlots}
           stackedAddRow
           levelFilterClassName={`${styles.alwaysPreparedLevelFilter} ${styles.knownPreparedLevelFilterSpacer}`}
-          onAdd={addSpellPick}
-          onRemove={removeSpellPick}
+          {...pickHandlers("spell")}
         />
       ) : null}
     </div>

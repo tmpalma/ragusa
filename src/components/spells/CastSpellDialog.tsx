@@ -38,6 +38,63 @@ export interface CastSpellDialogProps {
   onCancel: () => void;
 }
 
+type Translate = ReturnType<typeof useLocale>["t"];
+
+/** "Spell slots: x of y · Pact slots: x of y", or a note that no slots exist at this level. */
+function castSlotHint(levelSummary: ReturnType<typeof castSlotLevelSummary>, t: Translate): string {
+  const parts: string[] = [];
+  if (levelSummary.spellSlotsMax > 0) {
+    parts.push(
+      t(
+        "spells.castRemainingSpellSlots",
+        { remaining: levelSummary.spellSlotsRemaining, max: levelSummary.spellSlotsMax },
+        "Spell slots: {remaining} of {max}",
+      ),
+    );
+  }
+  if (levelSummary.pactSlotsMax > 0) {
+    parts.push(
+      t(
+        "spells.castRemainingPactSlots",
+        { remaining: levelSummary.pactSlotsRemaining, max: levelSummary.pactSlotsMax },
+        "Pact slots: {remaining} of {max}",
+      ),
+    );
+  }
+  if (parts.length === 0) {
+    parts.push(t("spells.castNoSlotsAtLevel", undefined, "No spell slots at this level."));
+  }
+  return parts.join(" · ");
+}
+
+function FreeCastSourceOption({
+  source,
+  groupName,
+  checked,
+  onSelect,
+}: {
+  source: ReturnType<typeof buildSpellFreeCastSources>[number];
+  groupName: string;
+  checked: boolean;
+  onSelect: () => void;
+}) {
+  const { t } = useLocale();
+  const disabled = source.remaining <= 0;
+  const label = disabled
+    ? t(
+        "spells.castWithoutSlotNoneLeft",
+        { source: source.label },
+        "Cast without a spell slot ({source}) — none left",
+      )
+    : t("spells.castWithoutSlot", { source: source.label }, "Cast without a spell slot ({source})");
+  return (
+    <label className={`${styles.freeCastOption} ${disabled ? styles.freeCastOptionDisabled : ""}`.trim()}>
+      <input type="radio" name={groupName} disabled={disabled} checked={checked} onChange={onSelect} />
+      <span>{label}</span>
+    </label>
+  );
+}
+
 export function CastSpellDialog({
   open,
   spellKey,
@@ -108,28 +165,7 @@ export function CastSpellDialog({
     input: availability,
   });
 
-  const slotHintParts: string[] = [];
-  if (levelSummary.spellSlotsMax > 0) {
-    slotHintParts.push(
-      t(
-        "spells.castRemainingSpellSlots",
-        { remaining: levelSummary.spellSlotsRemaining, max: levelSummary.spellSlotsMax },
-        "Spell slots: {remaining} of {max}",
-      ),
-    );
-  }
-  if (levelSummary.pactSlotsMax > 0) {
-    slotHintParts.push(
-      t(
-        "spells.castRemainingPactSlots",
-        { remaining: levelSummary.pactSlotsRemaining, max: levelSummary.pactSlotsMax },
-        "Pact slots: {remaining} of {max}",
-      ),
-    );
-  }
-  if (slotHintParts.length === 0) {
-    slotHintParts.push(t("spells.castNoSlotsAtLevel", undefined, "No spell slots at this level."));
-  }
+  const slotHint = castSlotHint(levelSummary, t);
 
   function handleCancel() {
     onCancel();
@@ -184,7 +220,7 @@ export function CastSpellDialog({
             currentLabel={t("spells.castCurrentSlotLevel", undefined, "Spell slot level")}
             onChange={(value) => setSlotLevel(value)}
           />
-          <p className={styles.slotHint}>{slotHintParts.join(" · ")}</p>
+          <p className={styles.slotHint}>{slotHint}</p>
         </div>
 
         {poolChoiceVisible ? (
@@ -253,38 +289,18 @@ export function CastSpellDialog({
                   </span>
                 </label>
               ) : null}
-              {freeCastSources.map((source) => {
-                const disabled = source.remaining <= 0;
-                const label = disabled
-                  ? t(
-                      "spells.castWithoutSlotNoneLeft",
-                      { source: source.label },
-                      "Cast without a spell slot ({source}) — none left",
-                    )
-                  : t(
-                      "spells.castWithoutSlot",
-                      { source: source.label },
-                      "Cast without a spell slot ({source})",
-                    );
-                return (
-                  <label
-                    key={source.id}
-                    className={`${styles.freeCastOption} ${disabled ? styles.freeCastOptionDisabled : ""}`.trim()}
-                  >
-                    <input
-                      type="radio"
-                      name={freeCastGroupId}
-                      disabled={disabled}
-                      checked={freeCastSourceId === source.id}
-                      onChange={() => {
-                        setFreeCastSourceId(source.id);
-                        setCastAsRitual(false);
-                      }}
-                    />
-                    <span>{label}</span>
-                  </label>
-                );
-              })}
+              {freeCastSources.map((source) => (
+                <FreeCastSourceOption
+                  key={source.id}
+                  source={source}
+                  groupName={freeCastGroupId}
+                  checked={freeCastSourceId === source.id}
+                  onSelect={() => {
+                    setFreeCastSourceId(source.id);
+                    setCastAsRitual(false);
+                  }}
+                />
+              ))}
             </div>
           </div>
         ) : null}
