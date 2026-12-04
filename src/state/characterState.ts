@@ -181,17 +181,6 @@ import {
   wildShapeEligibleBeasts,
 } from "../domain/wildShape";
 import {
-  armoryVariantAutoAttunes,
-  armoryVariantCanAttune,
-  hasFreeAttunementSlot,
-} from "../domain/attunement";
-import {
-  armoryEquipmentActionKey,
-  gearEquipmentActionKey,
-  isEquipmentActionEligible,
-  removeEquipmentActionKeys,
-} from "../domain/equipmentActions";
-import {
   findGenericVariant,
   variantMatchesArmor,
   variantMatchesWeapon,
@@ -201,26 +190,8 @@ import {
   armoryChargeStorageKeys,
 } from "../domain/genericVariantResolve";
 import {
-  isEnspelledVariantKey,
-  isValidEnspelledSpellPick,
-} from "../domain/enspelledVariants";
-import {
-  magicItemChargeMax,
-  removeMagicItemChargeKey,
-} from "../domain/magicItemCharges";
-import {
-  maxUsesForEquipmentRestStorageKey,
-  removeArmoryEquipmentRestUses,
-  removeGearEquipmentRestUses,
-} from "../domain/equipmentRestUses";
-import { addAttunedMagicItem, attunementEligibleCarriedKeys, removeAttunedMagicItem } from "../domain/magicItems";
-import {
-  addAdventuringGear,
-  removeAdventuringGear,
-  setAdventuringGearQuantity,
   type AdventuringGearEntry,
 } from "../domain/adventuringGear";
-import { setPackContentRemaining } from "../domain/gearPacks";
 import {
   clearSubclassState,
   findSubclass,
@@ -280,6 +251,7 @@ import { reduceSpeciesActions } from "./reducers/species";
 import { reduceBackgroundActions } from "./reducers/background";
 import { reduceOriginFeatActions, reduceGrantedFeatActions } from "./reducers/feats";
 import { reduceClassLevelActions } from "./reducers/classLevel";
+import { reduceEquipmentActions } from "./reducers/equipment";
 
 export interface Currency {
   pp: number;
@@ -785,19 +757,19 @@ export type CharacterAction =
   | { type: "ADD_EQUIPMENT_ACTION"; actionKey: string }
   | { type: "REMOVE_EQUIPMENT_ACTION"; actionKey: string };
 
-function isShield(key: string): boolean {
+export function isShield(key: string): boolean {
   return key === "shield";
 }
 
-function optionalVariantKey(variantKey: string | undefined): { variantKey?: string } {
+export function optionalVariantKey(variantKey: string | undefined): { variantKey?: string } {
   return variantKey ? { variantKey } : {};
 }
 
-function optionalAttuned(attuned: boolean): { attuned?: boolean } {
+export function optionalAttuned(attuned: boolean): { attuned?: boolean } {
   return attuned ? { attuned: true } : {};
 }
 
-function variantPairRejected(
+export function variantPairRejected(
   kind: "weapon" | "armor",
   itemKey: string,
   variantKey: string | undefined,
@@ -815,35 +787,35 @@ function variantPairRejected(
   return !variantMatchesArmor(variant, armor);
 }
 
-function stripAttuned<T extends { attuned?: boolean }>(piece: T): T {
+export function stripAttuned<T extends { attuned?: boolean }>(piece: T): T {
   const { attuned: _attuned, ...rest } = piece;
   return rest as T;
 }
 
-function normalizeWeaponQuantity(value: number): number {
+export function normalizeWeaponQuantity(value: number): number {
   return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 1;
 }
 
-function weaponQuantityValue(weapon: CharacterWeapon): number {
+export function weaponQuantityValue(weapon: CharacterWeapon): number {
   return normalizeWeaponQuantity(weapon.quantity ?? 1);
 }
 
-function normalizeAmmunitionRemaining(value: number): number {
+export function normalizeAmmunitionRemaining(value: number): number {
   return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
 }
 
-function ammunitionRemainingValue(
+export function ammunitionRemainingValue(
   remaining: Partial<Record<AmmoType, number>> | undefined,
   type: AmmoType,
 ): number {
   return normalizeAmmunitionRemaining(remaining?.[type] ?? 0);
 }
 
-function normalizeMagicAmmoRemaining(value: number): number {
+export function normalizeMagicAmmoRemaining(value: number): number {
   return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
 }
 
-function clearPreferredAmmoSourceForStack(
+export function clearPreferredAmmoSourceForStack(
   preferred: Partial<Record<AmmoType, string | null>>,
   stackId: string,
 ): Partial<Record<AmmoType, string | null>> {
@@ -854,7 +826,7 @@ function clearPreferredAmmoSourceForStack(
   return next;
 }
 
-function ammunitionPackSize(type: AmmoType): number {
+export function ammunitionPackSize(type: AmmoType): number {
   return AMMUNITION_STATS[type].packSize;
 }
 
@@ -2516,289 +2488,10 @@ function reduceCharacter(state: Character, action: CharacterAction, tableRules: 
     reduceBackgroundActions(state, action, tableRules) ??
     reduceOriginFeatActions(state, action, tableRules) ??
     reduceGrantedFeatActions(state, action, tableRules) ??
-    reduceClassLevelActions(state, action, tableRules);
+    reduceClassLevelActions(state, action, tableRules) ??
+    reduceEquipmentActions(state, action, tableRules);
   if (sliced) return sliced;
   switch (action.type) {
-    case "SET_MAGIC_ITEM_CHARGE_REMAINING": {
-      const max = magicItemChargeMax(action.itemKey);
-      if (max == null) return state;
-      const value = clampClassFeatureUses(Math.round(action.value), max);
-      if (value === max) {
-        if (!(action.itemKey in state.magicItemChargeRemaining)) return state;
-        return {
-          ...state,
-          magicItemChargeRemaining: removeMagicItemChargeKey(
-            state.magicItemChargeRemaining,
-            action.itemKey,
-          ),
-        };
-      }
-      if (state.magicItemChargeRemaining[action.itemKey] === value) return state;
-      return {
-        ...state,
-        magicItemChargeRemaining: {
-          ...state.magicItemChargeRemaining,
-          [action.itemKey]: value,
-        },
-      };
-    }
-    case "SET_EQUIPMENT_REST_USES": {
-      const max = maxUsesForEquipmentRestStorageKey(state, action.storageKey);
-      if (max == null) return state;
-      const value = clampClassFeatureUses(Math.round(action.value), max);
-      if (value === max) {
-        if (!(action.storageKey in state.equipmentRestUsesRemaining)) return state;
-        const { [action.storageKey]: _removed, ...rest } = state.equipmentRestUsesRemaining;
-        return { ...state, equipmentRestUsesRemaining: rest };
-      }
-      if (state.equipmentRestUsesRemaining[action.storageKey] === value) return state;
-      return {
-        ...state,
-        equipmentRestUsesRemaining: {
-          ...state.equipmentRestUsesRemaining,
-          [action.storageKey]: value,
-        },
-      };
-    }
-    case "ADD_WEAPON": {
-      if (variantPairRejected("weapon", action.key, action.variantKey)) return state;
-      const quantity = normalizeWeaponQuantity(action.quantity ?? 1);
-      const attuned = armoryVariantAutoAttunes(action.variantKey) && hasFreeAttunementSlot(state);
-      return {
-        ...state,
-        weapons: [
-          ...state.weapons,
-          {
-            id: action.id,
-            key: action.key,
-            quantity,
-            ...optionalVariantKey(action.variantKey),
-            ...optionalAttuned(attuned),
-          },
-        ],
-      };
-    }
-    case "REMOVE_WEAPON": {
-      const { [action.id]: _removed, ...enspelledSpellPicks } = state.enspelledSpellPicks;
-      return {
-        ...state,
-        weapons: state.weapons.filter((w) => w.id !== action.id),
-        enspelledSpellPicks,
-        equipmentActionKeys: removeEquipmentActionKeys(
-          state.equipmentActionKeys,
-          armoryEquipmentActionKey(action.id),
-        ),
-        equipmentRestUsesRemaining: removeArmoryEquipmentRestUses(
-          state.equipmentRestUsesRemaining,
-          action.id,
-        ),
-      };
-    }
-    case "SET_WEAPON_ATTUNED": {
-      const weapon = state.weapons.find((entry) => entry.id === action.id);
-      if (!weapon) return state;
-      if (action.attuned) {
-        if (weapon.attuned) return state;
-        if (!armoryVariantCanAttune(weapon.variantKey)) return state;
-        if (!hasFreeAttunementSlot(state)) return state;
-        return {
-          ...state,
-          weapons: state.weapons.map((entry) =>
-            entry.id === action.id ? { ...entry, attuned: true } : entry,
-          ),
-        };
-      }
-      if (!weapon.attuned) return state;
-      return {
-        ...state,
-        weapons: state.weapons.map((entry) => (entry.id === action.id ? stripAttuned(entry) : entry)),
-        equipmentActionKeys: removeEquipmentActionKeys(
-          state.equipmentActionKeys,
-          armoryEquipmentActionKey(action.id),
-        ),
-      };
-    }
-    case "SET_WEAPON_QUANTITY": {
-      const weapon = state.weapons.find((entry) => entry.id === action.id);
-      if (!weapon) return state;
-      const quantity = normalizeWeaponQuantity(action.value);
-      if (weaponQuantityValue(weapon) === quantity) return state;
-      return {
-        ...state,
-        weapons: state.weapons.map((entry) =>
-          entry.id === action.id ? { ...entry, quantity } : entry,
-        ),
-      };
-    }
-    case "ADD_AMMUNITION_PACK": {
-      const packSize = ammunitionPackSize(action.ammoType);
-      if (packSize <= 0) return state;
-      const current = ammunitionRemainingValue(state.ammunitionRemaining, action.ammoType);
-      return {
-        ...state,
-        ammunitionRemaining: {
-          ...state.ammunitionRemaining,
-          [action.ammoType]: current + packSize,
-        },
-      };
-    }
-    case "SET_AMMUNITION_REMAINING": {
-      const value = normalizeAmmunitionRemaining(action.value);
-      const current = ammunitionRemainingValue(state.ammunitionRemaining, action.ammoType);
-      if (current === value) return state;
-      if (value === 0) {
-        if (!(action.ammoType in (state.ammunitionRemaining ?? {}))) return state;
-        const { [action.ammoType]: _removed, ...rest } = state.ammunitionRemaining;
-        return { ...state, ammunitionRemaining: rest };
-      }
-      return {
-        ...state,
-        ammunitionRemaining: { ...state.ammunitionRemaining, [action.ammoType]: value },
-      };
-    }
-    case "ADD_MAGIC_AMMUNITION_PACK": {
-      const packSize = ammunitionPackSize(action.ammoType);
-      if (packSize <= 0) return state;
-      const stack: MagicAmmunitionStack = {
-        id: action.id,
-        ammoType: action.ammoType,
-        variantKey: action.variantKey,
-        remaining: packSize,
-      };
-      return {
-        ...state,
-        magicAmmunition: [...state.magicAmmunition, stack],
-      };
-    }
-    case "REMOVE_MAGIC_AMMUNITION": {
-      const stack = state.magicAmmunition.find((entry) => entry.id === action.id);
-      if (!stack) return state;
-      return {
-        ...state,
-        magicAmmunition: state.magicAmmunition.filter((entry) => entry.id !== action.id),
-        preferredAmmoSource: clearPreferredAmmoSourceForStack(state.preferredAmmoSource, action.id),
-      };
-    }
-    case "SET_MAGIC_AMMUNITION_REMAINING": {
-      const stack = state.magicAmmunition.find((entry) => entry.id === action.id);
-      if (!stack) return state;
-      const value = normalizeMagicAmmoRemaining(action.value);
-      if (stack.remaining === value) return state;
-      if (value === 0) {
-        return {
-          ...state,
-          magicAmmunition: state.magicAmmunition.filter((entry) => entry.id !== action.id),
-          preferredAmmoSource: clearPreferredAmmoSourceForStack(state.preferredAmmoSource, action.id),
-        };
-      }
-      return {
-        ...state,
-        magicAmmunition: state.magicAmmunition.map((entry) =>
-          entry.id === action.id ? { ...entry, remaining: value } : entry,
-        ),
-      };
-    }
-    case "SET_PREFERRED_AMMO_SOURCE": {
-      const current = state.preferredAmmoSource[action.ammoType] ?? null;
-      const nextId = action.magicStackId;
-      if (current === nextId) return state;
-      if (nextId) {
-        const stack = state.magicAmmunition.find((entry) => entry.id === nextId && entry.ammoType === action.ammoType);
-        if (!stack || stack.remaining <= 0) return state;
-      }
-      const preferredAmmoSource = { ...state.preferredAmmoSource };
-      if (nextId) preferredAmmoSource[action.ammoType] = nextId;
-      else delete preferredAmmoSource[action.ammoType];
-      return { ...state, preferredAmmoSource };
-    }
-    case "ADD_ARMOR": {
-      if (variantPairRejected("armor", action.key, action.variantKey)) return state;
-      const attuned = armoryVariantAutoAttunes(action.variantKey) && hasFreeAttunementSlot(state);
-      return {
-        ...state,
-        armor: [
-          ...state.armor,
-          {
-            id: action.id,
-            key: action.key,
-            worn: !state.armor.some((armor) => armor.worn && isShield(armor.key) === isShield(action.key)),
-            ...optionalVariantKey(action.variantKey),
-            ...optionalAttuned(attuned),
-          },
-        ],
-      };
-    }
-    case "REMOVE_ARMOR": {
-      const { [action.id]: _removed, ...enspelledSpellPicks } = state.enspelledSpellPicks;
-      return {
-        ...state,
-        armor: state.armor.filter((a) => a.id !== action.id),
-        enspelledSpellPicks,
-        equipmentActionKeys: removeEquipmentActionKeys(
-          state.equipmentActionKeys,
-          armoryEquipmentActionKey(action.id),
-        ),
-        equipmentRestUsesRemaining: removeArmoryEquipmentRestUses(
-          state.equipmentRestUsesRemaining,
-          action.id,
-        ),
-      };
-    }
-    case "SET_ENSPELLED_SPELL": {
-      const piece =
-        state.weapons.find((entry) => entry.id === action.instanceId) ??
-        state.armor.find((entry) => entry.id === action.instanceId);
-      if (!piece?.variantKey || !isEnspelledVariantKey(piece.variantKey)) return state;
-      if (action.spellKey != null && !isValidEnspelledSpellPick(piece.variantKey, action.spellKey)) {
-        return state;
-      }
-      const enspelledSpellPicks = { ...state.enspelledSpellPicks };
-      if (action.spellKey == null) {
-        delete enspelledSpellPicks[action.instanceId];
-      } else {
-        enspelledSpellPicks[action.instanceId] = action.spellKey;
-      }
-      return { ...state, enspelledSpellPicks };
-    }
-    case "SET_ARMOR_ATTUNED": {
-      const selectedArmor = state.armor.find((entry) => entry.id === action.id);
-      if (!selectedArmor) return state;
-      if (action.attuned) {
-        if (selectedArmor.attuned) return state;
-        if (!armoryVariantCanAttune(selectedArmor.variantKey)) return state;
-        if (!hasFreeAttunementSlot(state)) return state;
-        return {
-          ...state,
-          armor: state.armor.map((entry) =>
-            entry.id === action.id ? { ...entry, attuned: true } : entry,
-          ),
-        };
-      }
-      if (!selectedArmor.attuned) return state;
-      return {
-        ...state,
-        armor: state.armor.map((entry) => (entry.id === action.id ? stripAttuned(entry) : entry)),
-        equipmentActionKeys: removeEquipmentActionKeys(
-          state.equipmentActionKeys,
-          armoryEquipmentActionKey(action.id),
-        ),
-      };
-    }
-    case "SET_ARMOR_WORN": {
-      const selectedArmor = state.armor.find((armor) => armor.id === action.id);
-      if (!selectedArmor) return state;
-
-      return {
-        ...state,
-        armor: state.armor.map((armor) => {
-          if (armor.id === action.id) return { ...armor, worn: action.worn };
-          if (action.worn && isShield(armor.key) === isShield(selectedArmor.key)) {
-            return { ...armor, worn: false };
-          }
-          return armor;
-        }),
-      };
-    }
     case "SET_CURRENT_HIT_POINTS": {
       const max = maxHitPoints(state);
       if (max == null) return state;
@@ -3451,107 +3144,6 @@ function reduceCharacter(state: Character, action: CharacterAction, tableRules: 
       return {
         ...state,
         artificerCreatedItemKeys: state.artificerCreatedItemKeys.filter((key) => key !== action.planKey),
-      };
-    }
-    case "ADD_ATTUNED_MAGIC_ITEM": {
-      if (!hasFreeAttunementSlot(state)) return state;
-      if (!state.adventuringGear.some((entry) => entry.key === action.itemKey)) return state;
-      const attunedMagicItemKeys = addAttunedMagicItem(
-        state.attunedMagicItemKeys,
-        action.itemKey,
-        attunementEligibleCarriedKeys(state.adventuringGear),
-      );
-      if (!attunedMagicItemKeys) return state;
-      return { ...state, attunedMagicItemKeys };
-    }
-    case "REMOVE_ATTUNED_MAGIC_ITEM": {
-      if (!state.attunedMagicItemKeys.includes(action.itemKey)) return state;
-      return {
-        ...state,
-        attunedMagicItemKeys: removeAttunedMagicItem(state.attunedMagicItemKeys, action.itemKey),
-        equipmentActionKeys: removeEquipmentActionKeys(
-          state.equipmentActionKeys,
-          gearEquipmentActionKey(action.itemKey),
-        ),
-      };
-    }
-    case "ADD_ADVENTURING_GEAR": {
-      const adventuringGear = addAdventuringGear(state.adventuringGear, action.itemKey);
-      if (!adventuringGear) return state;
-      return { ...state, adventuringGear };
-    }
-    case "REMOVE_ADVENTURING_GEAR": {
-      if (!state.adventuringGear.some((entry) => entry.key === action.itemKey)) return state;
-      const adventuringGear = removeAdventuringGear(state.adventuringGear, action.itemKey);
-      const attunedMagicItemKeys = state.attunedMagicItemKeys.includes(action.itemKey)
-        ? removeAttunedMagicItem(state.attunedMagicItemKeys, action.itemKey)
-        : state.attunedMagicItemKeys;
-      return {
-        ...state,
-        adventuringGear,
-        attunedMagicItemKeys,
-        equipmentActionKeys: removeEquipmentActionKeys(
-          state.equipmentActionKeys,
-          gearEquipmentActionKey(action.itemKey),
-        ),
-        magicItemChargeRemaining: removeMagicItemChargeKey(
-          state.magicItemChargeRemaining,
-          action.itemKey,
-        ),
-        equipmentRestUsesRemaining: removeGearEquipmentRestUses(
-          state.equipmentRestUsesRemaining,
-          action.itemKey,
-        ),
-      };
-    }
-    case "SET_ADVENTURING_GEAR_QUANTITY": {
-      const adventuringGear = setAdventuringGearQuantity(state.adventuringGear, action.itemKey, action.value);
-      if (!adventuringGear) return state;
-      const attunedMagicItemKeys =
-        action.value <= 0 && state.attunedMagicItemKeys.includes(action.itemKey)
-          ? removeAttunedMagicItem(state.attunedMagicItemKeys, action.itemKey)
-          : state.attunedMagicItemKeys;
-      const equipmentActionKeys =
-        action.value <= 0
-          ? removeEquipmentActionKeys(state.equipmentActionKeys, gearEquipmentActionKey(action.itemKey))
-          : state.equipmentActionKeys;
-      const magicItemChargeRemaining =
-        action.value <= 0
-          ? removeMagicItemChargeKey(state.magicItemChargeRemaining, action.itemKey)
-          : state.magicItemChargeRemaining;
-      const equipmentRestUsesRemaining =
-        action.value <= 0
-          ? removeGearEquipmentRestUses(state.equipmentRestUsesRemaining, action.itemKey)
-          : state.equipmentRestUsesRemaining;
-      return {
-        ...state,
-        adventuringGear,
-        attunedMagicItemKeys,
-        equipmentActionKeys,
-        magicItemChargeRemaining,
-        equipmentRestUsesRemaining,
-      };
-    }
-    case "SET_PACK_CONTENT_REMAINING": {
-      const index = state.adventuringGear.findIndex((entry) => entry.key === action.packKey);
-      if (index < 0) return state;
-      const updated = setPackContentRemaining(state.adventuringGear[index], action.itemKey, action.value);
-      if (!updated) return state;
-      const adventuringGear = state.adventuringGear.map((entry, entryIndex) =>
-        entryIndex === index ? updated : entry,
-      );
-      return { ...state, adventuringGear };
-    }
-    case "ADD_EQUIPMENT_ACTION": {
-      if (state.equipmentActionKeys.includes(action.actionKey)) return state;
-      if (!isEquipmentActionEligible(state, action.actionKey)) return state;
-      return { ...state, equipmentActionKeys: [...state.equipmentActionKeys, action.actionKey] };
-    }
-    case "REMOVE_EQUIPMENT_ACTION": {
-      if (!state.equipmentActionKeys.includes(action.actionKey)) return state;
-      return {
-        ...state,
-        equipmentActionKeys: removeEquipmentActionKeys(state.equipmentActionKeys, action.actionKey),
       };
     }
     case "ENTER_WILD_SHAPE": {
