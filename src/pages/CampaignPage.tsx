@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState, type MouseEvent } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState, type MouseEvent } from "react";
 import { Navigate, useParams } from "react-router";
-import { CampaignItemsSection } from "../components/campaign/CampaignItemsSection";
 import { CollapsiblePane } from "../components/CollapsiblePane";
 import { ConfirmDialog } from "../components/confirm/ConfirmDialog";
 import { LoadCharacterDialog } from "../components/nav/LoadCharacterDialog";
@@ -20,6 +19,12 @@ import { useCampaign } from "../state/CampaignContext";
 import { useTableRules } from "../state/TableRulesContext";
 import characterPageStyles from "./CharacterPage.module.css";
 import styles from "./CampaignPage.module.css";
+
+const CampaignItemsSection = lazy(() =>
+  import("../components/campaign/CampaignItemsSection").then((m) => ({
+    default: m.CampaignItemsSection,
+  })),
+);
 
 function CampaignMemberPane({
   member,
@@ -130,10 +135,18 @@ export function CampaignPage() {
       <main className={characterPageStyles.main}>
         <div role="region" aria-label={regionLabel}>
           {isItemsView ? (
-            <div className={formStyles.pane}>
-              <PaneHeader title={t("app.campaign.itemsTitle")} />
-              <CampaignItemsSection />
-            </div>
+            <Suspense
+              fallback={
+                <div style={{ padding: "2rem", lineHeight: 1.5 }} role="status">
+                  Loading…
+                </div>
+              }
+            >
+              <div className={formStyles.pane}>
+                <PaneHeader title={t("app.campaign.itemsTitle")} />
+                <CampaignItemsSection />
+              </div>
+            </Suspense>
           ) : (
             <div className={formStyles.pane}>
               <PaneHeader
