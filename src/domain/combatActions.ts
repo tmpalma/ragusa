@@ -10,6 +10,7 @@ import {
   findFeatDefinition,
   isRangedWeapon,
   type FeatCombatReferenceOption,
+  type FeatDefinition,
   type FeatContributions,
 } from "./featEffects";
 import { parseFeatDescriptionReference, parseFeatReferenceTable } from "./featDescription";
@@ -267,80 +268,73 @@ function enrichFeatActionCard(card: CombatCard, feat: FeatData, timing: ActionTi
   return enriched;
 }
 
+type TimedReferenceOption = FeatCombatReferenceOption & { actionTiming: ActionTiming };
+
+function groupOptionsByTiming(options: TimedReferenceOption[]): Map<ActionTiming, TimedReferenceOption[]> {
+  const byTiming = new Map<ActionTiming, TimedReferenceOption[]>();
+  for (const option of options) {
+    byTiming.set(option.actionTiming, [...(byTiming.get(option.actionTiming) ?? []), option]);
+  }
+  return byTiming;
+}
+
+function timedReferenceCard(feat: FeatData, timing: ActionTiming, group: TimedReferenceOption[]): CombatCard {
+  const card: CombatCard =
+    group.length === 1
+      ? {
+          id: `feat-${feat.key}-${group[0].key}`,
+          kind: "feat",
+          entityKey: feat.key,
+          name: group[0].name,
+          description: group[0].desc,
+        }
+      : {
+          id: `feat-${feat.key}-${timing}`,
+          kind: "feat",
+          entityKey: feat.key,
+          name: feat.name,
+          description: "",
+          referenceIntro: "",
+          referenceOptions: group,
+        };
+  return enrichFeatActionCard(card, feat, timing);
+}
+
+function plainFeatActionTimings(feat: FeatData, definition: FeatDefinition | null | undefined): ActionTiming[] {
+  if (definition?.actionTimings) return definition.actionTimings;
+  if (definition?.combatSurface) {
+    // Special Traits reminders (combatSurface without timing) never reach the action columns.
+    return definition.actionTiming ? [definition.actionTiming] : [];
+  }
+  const classifiedTiming = classifyActionEconomy(feat.desc);
+  return classifiedTiming ? [classifiedTiming] : [];
+}
+
+function addFeatActionCards(cards: Record<ActionTiming, CombatCard[]>, feat: FeatData): void {
+  const definition = findFeatDefinition(feat.key);
+  const timedOptions = (featCombatReferenceEffect(definition)?.options ?? []).filter(
+    (option): option is TimedReferenceOption => Boolean(option.actionTiming),
+  );
+  if (timedOptions.length > 0) {
+    for (const [timing, group] of groupOptionsByTiming(timedOptions)) {
+      cards[timing].push(timedReferenceCard(feat, timing, group));
+    }
+    return;
+  }
+  for (const timing of plainFeatActionTimings(feat, definition)) {
+    cards[timing].push({
+      id: definition?.actionTimings ? `feat-${feat.key}-${timing}` : `feat-${feat.key}`,
+      kind: "feat",
+      entityKey: feat.key,
+      name: feat.name,
+      description: feat.desc,
+    });
+  }
+}
+
 function featActionCards(feats: FeatData[]): Record<ActionTiming, CombatCard[]> {
   const cards: Record<ActionTiming, CombatCard[]> = { action: [], bonus: [], reaction: [] };
-
-  for (const feat of feats) {
-    const definition = findFeatDefinition(feat.key);
-    const referenceEffect = featCombatReferenceEffect(definition);
-    const timedReferenceOptions = referenceEffect?.options.filter((option) => option.actionTiming) ?? [];
-
-    if (timedReferenceOptions.length > 0) {
-      const byTiming = new Map<ActionTiming, typeof timedReferenceOptions>();
-      for (const option of timedReferenceOptions) {
-        const timing = option.actionTiming;
-        if (!timing) continue;
-        const group = byTiming.get(timing) ?? [];
-        group.push(option);
-        byTiming.set(timing, group);
-      }
-      for (const [timing, group] of byTiming) {
-        if (group.length === 1) {
-          const option = group[0];
-          cards[timing].push(
-            enrichFeatActionCard(
-              {
-                id: `feat-${feat.key}-${option.key}`,
-                kind: "feat",
-                entityKey: feat.key,
-                name: option.name,
-                description: option.desc,
-              },
-              feat,
-              timing,
-            ),
-          );
-        } else {
-          cards[timing].push(
-            enrichFeatActionCard(
-              {
-                id: `feat-${feat.key}-${timing}`,
-                kind: "feat",
-                entityKey: feat.key,
-                name: feat.name,
-                description: "",
-                referenceIntro: "",
-                referenceOptions: group,
-              },
-              feat,
-              timing,
-            ),
-          );
-        }
-      }
-      continue;
-    }
-
-    if (definition?.combatSurface && !definition.actionTiming && !definition.actionTimings?.length) continue;
-
-    const classifiedTiming = classifyActionEconomy(feat.desc);
-    const fallbackTimings = classifiedTiming ? [classifiedTiming] : [];
-    const timings =
-      definition?.actionTimings ??
-      (definition?.combatSurface && definition.actionTiming ? [definition.actionTiming] : fallbackTimings);
-
-    for (const timing of timings) {
-      if (!timing) continue;
-      cards[timing].push({
-        id: definition?.actionTimings ? `feat-${feat.key}-${timing}` : `feat-${feat.key}`,
-        kind: "feat",
-        entityKey: feat.key,
-        name: feat.name,
-        description: feat.desc,
-      });
-    }
-  }
-
+  for (const feat of feats) addFeatActionCards(cards, feat);
   return cards;
 }
 

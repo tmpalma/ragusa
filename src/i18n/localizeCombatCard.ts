@@ -1,4 +1,4 @@
-import type { CombatCard } from "../domain/combatActions";
+import type { CombatCard, SpellCombatMeta } from "../domain/combatActions";
 import { localizedVariantDisplayName } from "../domain/genericVariantDisplay";
 import { findGenericVariant } from "../domain/genericVariantMatcher";
 import { formatSpeciesFeatureCombatTitle } from "../domain/speciesFeatures";
@@ -55,13 +55,7 @@ function attackMetaLine(
 
 type EntityTranslate = (catalogPrefix: string, entityKey: string, field: string, fallback?: string) => string;
 
-export function localizeCombatCard(
-  card: CombatCard,
-  t: TranslateFn,
-  tEntity: EntityTranslate,
-  tGlossary: GlossaryTranslate,
-  formatProse: (text: string) => string = (text) => text,
-): {
+interface LocalizedCombatCard {
   name: string;
   description: string;
   meta?: string;
@@ -70,195 +64,204 @@ export function localizeCombatCard(
   spellLines?: string[];
   spellAttackLine?: string;
   spellDamageLine?: string;
-} {
-  const meta =
-    card.displayMeta ??
-    (card.attackMeta ? attackMetaLine(card.attackMeta, t, tGlossary) : undefined);
-  const offHandMeta = card.attackMeta?.offHandDamage
-    ? t("combat.offHandDamageMeta", {
-        damage: localizeWeaponDamageLine(card.attackMeta.offHandDamage, tGlossary),
-      })
+}
+
+interface CombatCardLocalizeContext {
+  t: TranslateFn;
+  tEntity: EntityTranslate;
+  tGlossary: GlossaryTranslate;
+  formatProse: (text: string) => string;
+  meta?: string;
+  offHandMeta?: string;
+}
+
+function plainCard(card: CombatCard, ctx: CombatCardLocalizeContext, name = card.name): LocalizedCombatCard {
+  return { name, description: ctx.formatProse(card.description), meta: ctx.meta, offHandMeta: ctx.offHandMeta };
+}
+
+function localizeStandardCard(card: CombatCard, ctx: CombatCardLocalizeContext): LocalizedCombatCard {
+  const { t } = ctx;
+  return {
+    name: t(`${card.messageKey}.name`, undefined, card.name),
+    description: ctx.formatProse(t(`${card.messageKey}.description`, undefined, card.description)),
+    meta: ctx.meta,
+    offHandMeta: ctx.offHandMeta,
+  };
+}
+
+function weaponDescription(description: string, ctx: CombatCardLocalizeContext): string {
+  const { t, tGlossary } = ctx;
+  const masteryMatch = / · Mastery: (.+)$|^Mastery: (.+)$/.exec(description);
+  const masteryName = masteryMatch?.[1] ?? masteryMatch?.[2];
+  const baseDescription = description.replace(/ · Mastery: .+$|^Mastery: .+$/, "");
+  const descriptionParts = baseDescription
+    ? baseDescription.split(", ").map((prop: string) => tGlossary("weaponProperty", prop))
+    : [];
+  if (masteryName) {
+    descriptionParts.push(t("combat.weaponMasteryLine", { mastery: tGlossary("weaponProperty", masteryName) }));
+  }
+  return descriptionParts.length > 0
+    ? descriptionParts.join(", ")
+    : t("combat.noSpecialProperties", undefined, "No special properties.");
+}
+
+function localizeWeaponCard(card: CombatCard, ctx: CombatCardLocalizeContext): LocalizedCombatCard {
+  const { tEntity } = ctx;
+  const name = card.magicItemKey
+    ? tEntity("catalog.magicItems", card.magicItemKey, "name", card.name)
+    : localizedVariantDisplayName(
+        tEntity("catalog.weapons", card.entityKey ?? "", "name", card.name),
+        findGenericVariant(card.variantKey),
+        tEntity,
+      );
+  return {
+    name,
+    description: ctx.formatProse(weaponDescription(card.description, ctx)),
+    meta: ctx.meta,
+    offHandMeta: ctx.offHandMeta,
+  };
+}
+
+function localizeFeatCard(card: CombatCard, ctx: CombatCardLocalizeContext): LocalizedCombatCard {
+  const { t, tEntity } = ctx;
+  if (card.referenceOptions?.length) {
+    return {
+      name: tEntity("catalog.feats", card.entityKey ?? "", "name", card.name),
+      description: "",
+      meta: ctx.meta,
+      offHandMeta: ctx.offHandMeta,
+    };
+  }
+  if (!card.entityKey) return plainCard(card, ctx);
+  const featName = tEntity("catalog.feats", card.entityKey, "name", card.entityKey);
+  if (card.name === featName) return plainCard(card, ctx);
+  const title = t(
+    "combat.featAbilityCardTitle",
+    { featName, abilityName: card.name },
+    `${featName} - ${card.name}`,
+  );
+  return plainCard(card, ctx, title);
+}
+
+function localizeSpeciesTraitCard(card: CombatCard, ctx: CombatCardLocalizeContext): LocalizedCombatCard {
+  if (!card.entityKey || !card.traitSlug) return plainCard(card, ctx);
+  const { t, tEntity } = ctx;
+  return {
+    name: formatSpeciesFeatureCombatTitle(card.entityKey, card.traitSlug, card.name, t, tEntity),
+    description: ctx.formatProse(
+      t(`catalog.species.${card.entityKey}.trait.${card.traitSlug}.desc`, undefined, card.description),
+    ),
+    meta: ctx.meta,
+    offHandMeta: ctx.offHandMeta,
+  };
+}
+
+function classFeatureCardTitle(card: CombatCard, classKey: string, featureName: string, ctx: CombatCardLocalizeContext) {
+  const { t, tEntity } = ctx;
+  if (card.combatParentName) {
+    return t(
+      "combat.nestedClassFeatureTitle",
+      { classFeatureName: card.combatParentName, abilityName: featureName },
+      `${card.combatParentName} - ${featureName}`,
+    );
+  }
+  const className = tEntity("catalog.classes", classKey, "name", classKey);
+  const classFeatureLabel = t("combat.classFeatureLabel", undefined, "Class Feature");
+  return t(
+    "combat.classFeatureCardTitle",
+    { className, classFeatureLabel, featureName },
+    `${className} ${classFeatureLabel} - ${featureName}`,
+  );
+}
+
+function localizeClassFeatureCard(card: CombatCard, ctx: CombatCardLocalizeContext): LocalizedCombatCard {
+  if (!card.entityKey || !card.traitSlug) return plainCard(card, ctx);
+  const featureCatalogKey = `${card.entityKey}.feature.${card.traitSlug}`;
+  const featureName = ctx.tEntity("catalog.classes", featureCatalogKey, "name", card.name);
+  return {
+    name: classFeatureCardTitle(card, card.entityKey, featureName, ctx),
+    description: ctx.formatProse(ctx.tEntity("catalog.classes", featureCatalogKey, "desc", card.description)),
+    meta: ctx.meta,
+    offHandMeta: ctx.offHandMeta,
+  };
+}
+
+function spellAttackLine(spellMeta: SpellCombatMeta, t: TranslateFn): string | undefined {
+  if (spellMeta.spellAttackBonus == null) return undefined;
+  const bonus = formatModifier(spellMeta.spellAttackBonus);
+  return spellMeta.spellDamage
+    ? t("combat.spellAttackWithDamage", { bonus, damage: spellMeta.spellDamage })
+    : t("combat.spellAttack", { bonus });
+}
+
+function localizeSpellCard(card: CombatCard, ctx: CombatCardLocalizeContext): LocalizedCombatCard {
+  const { t, tEntity, tGlossary, formatProse } = ctx;
+  const name = tEntity("catalog.spells", card.entityKey ?? "", "name", card.name);
+  const spellMeta = card.spellMeta;
+  if (!spellMeta) return { name, description: "" };
+
+  const levelLabel =
+    spellMeta.level === 0 ? t("spells.cantrip") : t("spells.spellLevel", { level: spellMeta.level });
+  const concentrationMark = spellMeta.concentration ? t("spells.concentrationMark") : "";
+  const spellLines = [
+    t("combat.spellRange", { range: spellMeta.range }),
+    t("combat.spellComponents", { components: spellMeta.components }),
+    t("combat.spellDuration", { duration: spellMeta.duration, concentrationMark }),
+  ].map((line) => formatProse(line));
+  const saveLine = spellMeta.saveAbility
+    ? t("combat.spellSave", { ability: t(`rules.ability.${spellMeta.saveAbility}`), dc: spellMeta.saveDc ?? "" })
     : undefined;
 
-  switch (card.kind) {
-    case "standard-action":
-    case "unarmed-strike":
-    case "opportunity-attack":
-    case "light-extra-attack":
-      return {
-        name: t(`${card.messageKey}.name`, undefined, card.name),
-        description: formatProse(t(`${card.messageKey}.description`, undefined, card.description)),
-        meta,
-        offHandMeta,
-      };
-    case "weapon": {
-      const masteryMatch = / · Mastery: (.+)$|^Mastery: (.+)$/.exec(card.description);
-      const masteryName = masteryMatch?.[1] ?? masteryMatch?.[2];
-      const baseDescription = card.description.replace(/ · Mastery: .+$|^Mastery: .+$/, "");
-      const properties = baseDescription
-        ? baseDescription.split(", ").map((prop: string) => tGlossary("weaponProperty", prop))
-        : [];
-      const masteryLine = masteryName
-        ? t("combat.weaponMasteryLine", { mastery: tGlossary("weaponProperty", masteryName) })
-        : null;
-      const descriptionParts = [...properties];
-      if (masteryLine) descriptionParts.push(masteryLine);
-      const baseName = card.magicItemKey
-        ? tEntity("catalog.magicItems", card.magicItemKey, "name", card.name)
-        : tEntity("catalog.weapons", card.entityKey ?? "", "name", card.name);
-      const rawDescription =
-        descriptionParts.length > 0
-          ? descriptionParts.join(", ")
-          : t("combat.noSpecialProperties", undefined, "No special properties.");
-      return {
-        name: card.magicItemKey
-          ? baseName
-          : localizedVariantDisplayName(baseName, findGenericVariant(card.variantKey), tEntity),
-        description: formatProse(rawDescription),
-        meta,
-        offHandMeta,
-      };
-    }
-    case "feat": {
-      if (card.referenceOptions?.length) {
-        return {
-          name: tEntity("catalog.feats", card.entityKey ?? "", "name", card.name),
-          description: "",
-          meta,
-          offHandMeta,
-        };
-      }
-      if (card.entityKey) {
-        const featName = tEntity("catalog.feats", card.entityKey, "name", card.entityKey);
-        if (card.name !== featName) {
-          return {
-            name: t(
-              "combat.featAbilityCardTitle",
-              { featName, abilityName: card.name },
-              `${featName} - ${card.name}`,
-            ),
-            description: formatProse(card.description),
-            meta,
-            offHandMeta,
-          };
-        }
-      }
-      return {
-        name: card.name,
-        description: formatProse(card.description),
-        meta,
-        offHandMeta,
-      };
-    }
-    case "species-trait":
-      if (card.entityKey && card.traitSlug) {
-        return {
-          name: formatSpeciesFeatureCombatTitle(
-            card.entityKey,
-            card.traitSlug,
-            card.name,
-            t,
-            tEntity,
-          ),
-          description: formatProse(
-            t(
-              `catalog.species.${card.entityKey}.trait.${card.traitSlug}.desc`,
-              undefined,
-              card.description,
-            ),
-          ),
-          meta,
-          offHandMeta,
-        };
-      }
-      return { name: card.name, description: formatProse(card.description), meta, offHandMeta };
-    case "class-feature":
-      if (card.entityKey && card.traitSlug) {
-        const className = tEntity("catalog.classes", card.entityKey, "name", card.entityKey);
-        const featureName = tEntity(
-          "catalog.classes",
-          `${card.entityKey}.feature.${card.traitSlug}`,
-          "name",
-          card.name,
-        );
-        const classFeatureLabel = t("combat.classFeatureLabel", undefined, "Class Feature");
-        const cardTitle = card.combatParentName
-          ? t(
-              "combat.nestedClassFeatureTitle",
-              { classFeatureName: card.combatParentName, abilityName: featureName },
-              `${card.combatParentName} - ${featureName}`,
-            )
-          : t(
-              "combat.classFeatureCardTitle",
-              { className, classFeatureLabel, featureName },
-              `${className} ${classFeatureLabel} - ${featureName}`,
-            );
-        return {
-          name: cardTitle,
-          description: formatProse(
-            tEntity("catalog.classes", `${card.entityKey}.feature.${card.traitSlug}`, "desc", card.description),
-          ),
-          meta,
-          offHandMeta,
-        };
-      }
-      return { name: card.name, description: formatProse(card.description), meta, offHandMeta };
-    case "spell": {
-      const spellMeta = card.spellMeta;
-      if (!spellMeta) {
-        return {
-          name: tEntity("catalog.spells", card.entityKey ?? "", "name", card.name),
-          description: "",
-        };
-      }
+  return {
+    name,
+    description: "",
+    spellLevelSchool: `${levelLabel}, ${tGlossary("spellSchool", spellMeta.school)}`,
+    spellLines,
+    spellAttackLine: spellAttackLine(spellMeta, t),
+    spellDamageLine:
+      spellMeta.spellAttackBonus == null && spellMeta.spellDamage ? spellMeta.spellDamage : undefined,
+    meta: saveLine,
+  };
+}
 
-      const levelLabel =
-        spellMeta.level === 0
-          ? t("spells.cantrip")
-          : t("spells.spellLevel", { level: spellMeta.level });
-      const concentrationMark = spellMeta.concentration ? t("spells.concentrationMark") : "";
-      const spellLevelSchool = `${levelLabel}, ${tGlossary("spellSchool", spellMeta.school)}`;
-      const spellLines = [
-        t("combat.spellRange", { range: spellMeta.range }),
-        t("combat.spellComponents", { components: spellMeta.components }),
-        t("combat.spellDuration", { duration: spellMeta.duration, concentrationMark }),
-      ].map((line) => formatProse(line));
-      const saveLine = spellMeta.saveAbility
-        ? t("combat.spellSave", {
-            ability: t(`rules.ability.${spellMeta.saveAbility}`),
-            dc: spellMeta.saveDc ?? "",
-          })
-        : undefined;
-      let spellAttackLine: string | undefined;
-      if (spellMeta.spellAttackBonus != null) {
-        const bonus = formatModifier(spellMeta.spellAttackBonus);
-        spellAttackLine = spellMeta.spellDamage
-          ? t("combat.spellAttackWithDamage", { bonus, damage: spellMeta.spellDamage })
-          : t("combat.spellAttack", { bonus });
-      }
-      const spellDamageLine =
-        spellMeta.spellAttackBonus == null && spellMeta.spellDamage ? spellMeta.spellDamage : undefined;
+function localizeBeastAttackCard(card: CombatCard, ctx: CombatCardLocalizeContext): LocalizedCombatCard {
+  const beastName = ctx.tEntity("catalog.beasts", card.entityKey ?? "", "name", "");
+  return plainCard(card, ctx, beastName ? `${beastName}: ${card.name}` : card.name);
+}
 
-      return {
-        name: tEntity("catalog.spells", card.entityKey ?? "", "name", card.name),
-        description: "",
-        spellLevelSchool,
-        spellLines,
-        spellAttackLine,
-        spellDamageLine,
-        meta: saveLine,
-      };
-    }
-    case "beast-attack": {
-      const beastName = tEntity("catalog.beasts", card.entityKey ?? "", "name", "");
-      return {
-        name: beastName ? `${beastName}: ${card.name}` : card.name,
-        description: formatProse(card.description),
-        meta,
-        offHandMeta,
-      };
-    }
-    default:
-      return { name: card.name, description: formatProse(card.description), meta, offHandMeta };
-  }
+const CARD_LOCALIZERS: Partial<
+  Record<CombatCard["kind"], (card: CombatCard, ctx: CombatCardLocalizeContext) => LocalizedCombatCard>
+> = {
+  "standard-action": localizeStandardCard,
+  "unarmed-strike": localizeStandardCard,
+  "opportunity-attack": localizeStandardCard,
+  "light-extra-attack": localizeStandardCard,
+  weapon: localizeWeaponCard,
+  feat: localizeFeatCard,
+  "species-trait": localizeSpeciesTraitCard,
+  "class-feature": localizeClassFeatureCard,
+  spell: localizeSpellCard,
+  "beast-attack": localizeBeastAttackCard,
+};
+
+export function localizeCombatCard(
+  card: CombatCard,
+  t: TranslateFn,
+  tEntity: EntityTranslate,
+  tGlossary: GlossaryTranslate,
+  formatProse: (text: string) => string = (text) => text,
+): LocalizedCombatCard {
+  const offHandDamage = card.attackMeta?.offHandDamage;
+  const ctx: CombatCardLocalizeContext = {
+    t,
+    tEntity,
+    tGlossary,
+    formatProse,
+    meta: card.displayMeta ?? (card.attackMeta ? attackMetaLine(card.attackMeta, t, tGlossary) : undefined),
+    offHandMeta: offHandDamage
+      ? t("combat.offHandDamageMeta", { damage: localizeWeaponDamageLine(offHandDamage, tGlossary) })
+      : undefined,
+  };
+  const localize = CARD_LOCALIZERS[card.kind] ?? plainCard;
+  return localize(card, ctx);
 }

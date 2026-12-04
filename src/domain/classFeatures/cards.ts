@@ -130,95 +130,105 @@ function classFeatureMeta(
   return undefined;
 }
 
+type ActiveClassFeature = ReturnType<typeof activeClassFeatures>[number];
+type ChooseFeatureOptionEffect = Extract<ActiveClassFeature["effects"][number], { type: "choose_feature_option" }>;
+
+function isChooseFeatureOption(effect: ActiveClassFeature["effects"][number]): effect is ChooseFeatureOptionEffect {
+  return effect.type === "choose_feature_option";
+}
+
+function showsClassFeatureCard(feature: ActiveClassFeature): boolean {
+  if (!feature.combatSurface || feature.key === "weapon-mastery") return false;
+  // Timed actions stay in the Actions/Bonus/Reaction lists only,
+  // unless classFeatureCard requests a description card (e.g. Land's Aid spending Wild Shape).
+  return !feature.actionTiming || Boolean(feature.classFeatureCard);
+}
+
+function isCardChoiceEffect(effect: ChooseFeatureOptionEffect, level: number): boolean {
+  if (resolveClassFeatureOptionPickCount(effect, level) !== 1) return false;
+  if (isImplicitSingleCombatOption(effect)) return false;
+  const surface = effect.uiSurface ?? "character";
+  return surface === "character" || surface === "combat";
+}
+
+function classFeatureCardChoice(
+  feature: ActiveClassFeature,
+  level: number,
+  subclassFeatureChoices: Record<string, string>,
+): ClassFeatureCard["choice"] {
+  const choiceEffect = feature.effects
+    .filter(isChooseFeatureOption)
+    .find((effect) => isCardChoiceEffect(effect, level));
+  if (!choiceEffect) return undefined;
+  return {
+    choiceKey: choiceEffect.choiceKey,
+    options: choiceEffect.options,
+    selectedOptionKey: subclassFeatureChoices[choiceEffect.choiceKey] ?? null,
+  };
+}
+
+function classFeatureCardOptionPicks(
+  subclassData: SubclassData | null,
+  featureKey: string,
+  level: number,
+  subclassFeatureOptionPicks: Record<string, (string | null)[]>,
+): ClassFeatureCard["optionPicks"] {
+  const grant = subclassFeatureOptionPickGrantForFeature(subclassData, featureKey, level);
+  if (!grant) return undefined;
+  const stored = subclassFeatureOptionPicks[grant.choiceKey];
+  return {
+    choiceKey: grant.choiceKey,
+    count: grant.count,
+    options: grant.options,
+    picks: stored?.length === grant.count ? stored : Array.from({ length: grant.count }, () => null),
+  };
+}
+
+function buildClassFeatureCard(
+  input: BuildClassFeatureCardsInput,
+  classData: ClassData,
+  feature: ActiveClassFeature,
+): ClassFeatureCard {
+  const { subclassData = null, level } = input;
+  const choice = classFeatureCardChoice(feature, level, input.subclassFeatureChoices ?? {});
+  const referenceEffect = feature.effects
+    .filter(isChooseFeatureOption)
+    .find((effect) => (effect.uiSurface ?? "character") === "reference");
+  const selectedOption = choice?.options.find((option) => option.key === choice.selectedOptionKey);
+  const optionDesc = selectedOption?.desc?.trim();
+  return {
+    id: `class-feature-${classData.key}-${feature.key}`,
+    classKey: classData.key,
+    featureKey: feature.key,
+    catalogEntityKey: classFeatureCatalogEntityKey(classData.key, feature.key, subclassData),
+    name: feature.name,
+    combatParentName: feature.combatParentName,
+    description: optionDesc || feature.desc,
+    meta: classFeatureMeta(
+      feature.key,
+      level,
+      input.weaponMasteryPicks,
+      input.contributions,
+      input.abilityModifiers,
+      input.formatMeta,
+      input.weaponLabel,
+      input.masteryLabel,
+    ),
+    choice,
+    referenceOptions: referenceEffect?.options,
+    optionPicks: classFeatureCardOptionPicks(subclassData, feature.key, level, input.subclassFeatureOptionPicks ?? {}),
+    ...(CLASS_EMBEDDED_USE_TRACKER_KEYS.has(feature.key) && feature.limitedUses
+      ? { useTrackerClassFeatureKey: feature.key }
+      : {}),
+  };
+}
+
 export function buildClassFeatureCards(input: BuildClassFeatureCardsInput): ClassFeatureCard[] {
-  const {
-    classData,
-    subclassData = null,
-    level,
-    subclassFeatureChoices = {},
-    subclassFeatureOptionPicks = {},
-    weaponMasteryPicks,
-    contributions,
-    abilityModifiers,
-    formatMeta,
-    weaponLabel,
-    masteryLabel,
-  } = input;
+  const { classData, subclassData = null, level } = input;
   if (!classData) return [];
-
-  const cards: ClassFeatureCard[] = [];
-
-  for (const feature of activeClassFeatures(classData, level, subclassData)) {
-    if (!feature.combatSurface) continue;
-    if (feature.key === "weapon-mastery") continue;
-    // Timed actions stay in the Actions/Bonus/Reaction lists only,
-    // unless classFeatureCard requests a description card (e.g. Land's Aid spending Wild Shape).
-    if (feature.actionTiming && !feature.classFeatureCard) continue;
-
-    const choiceEffect = feature.effects.find((effect) => {
-      if (effect.type !== "choose_feature_option") return false;
-      if (resolveClassFeatureOptionPickCount(effect, level) !== 1) return false;
-      if (isImplicitSingleCombatOption(effect)) return false;
-      const surface = effect.uiSurface ?? "character";
-      return surface === "character" || surface === "combat";
-    });
-    const referenceEffect = feature.effects.find((effect) => {
-      if (effect.type !== "choose_feature_option") return false;
-      return (effect.uiSurface ?? "character") === "reference";
-    });
-    const choice =
-      choiceEffect?.type === "choose_feature_option"
-        ? {
-            choiceKey: choiceEffect.choiceKey,
-            options: choiceEffect.options,
-            selectedOptionKey: subclassFeatureChoices[choiceEffect.choiceKey] ?? null,
-          }
-        : undefined;
-    const referenceOptions =
-      referenceEffect?.type === "choose_feature_option" ? referenceEffect.options : undefined;
-    const selectedOption = choice?.options.find((option) => option.key === choice.selectedOptionKey);
-    const optionDesc = selectedOption?.desc?.trim();
-    const optionPickGrant = subclassFeatureOptionPickGrantForFeature(subclassData, feature.key, level);
-    const optionPicks = optionPickGrant
-      ? {
-          choiceKey: optionPickGrant.choiceKey,
-          count: optionPickGrant.count,
-          options: optionPickGrant.options,
-          picks:
-            subclassFeatureOptionPicks[optionPickGrant.choiceKey]?.length === optionPickGrant.count
-              ? subclassFeatureOptionPicks[optionPickGrant.choiceKey]
-              : Array.from({ length: optionPickGrant.count }, () => null),
-        }
-      : undefined;
-
-    cards.push({
-      id: `class-feature-${classData.key}-${feature.key}`,
-      classKey: classData.key,
-      featureKey: feature.key,
-      catalogEntityKey: classFeatureCatalogEntityKey(classData.key, feature.key, subclassData),
-      name: feature.name,
-      combatParentName: feature.combatParentName,
-      description: optionDesc ? optionDesc : feature.desc,
-      meta: classFeatureMeta(
-        feature.key,
-        level,
-        weaponMasteryPicks,
-        contributions,
-        abilityModifiers,
-        formatMeta,
-        weaponLabel,
-        masteryLabel,
-      ),
-      choice,
-      referenceOptions,
-      optionPicks,
-      ...(CLASS_EMBEDDED_USE_TRACKER_KEYS.has(feature.key) && feature.limitedUses
-        ? { useTrackerClassFeatureKey: feature.key }
-        : {}),
-    });
-  }
-
-  return cards;
+  return activeClassFeatures(classData, level, subclassData)
+    .filter(showsClassFeatureCard)
+    .map((feature) => buildClassFeatureCard(input, classData, feature));
 }
 
 export function buildClassFeatureActionCards(input: BuildClassFeatureCardsInput): Record<ActionTiming, CombatCard[]> {

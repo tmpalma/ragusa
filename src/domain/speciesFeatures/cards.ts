@@ -120,31 +120,48 @@ function speciesFeatureMeta(
   return undefined;
 }
 
+type SpeciesMetaEffect = { type: string; spellName?: string; damageType?: string };
+
+function withSpellcastingAbility(
+  first: string,
+  spellcastingAbility: string | null,
+  formatMeta: BuildSpeciesFeatureCardsInput["formatMeta"],
+): string {
+  if (!spellcastingAbility) return first;
+  return [first, formatMeta("combat.speciesFeature.spellcastingAbilityMeta", { ability: spellcastingAbility })].join(
+    " · ",
+  );
+}
+
+function speciesEffectMeta(
+  effect: SpeciesMetaEffect,
+  spellcastingAbility: string | null,
+  formatMeta: BuildSpeciesFeatureCardsInput["formatMeta"],
+): string | undefined {
+  if (effect.type === "damage_resistance" && effect.damageType) {
+    return formatMeta("combat.speciesFeature.damageResistanceMeta", { type: effect.damageType });
+  }
+  if (!effect.spellName) return undefined;
+  if (effect.type === "grant_cantrip") {
+    const cantrip = formatMeta("combat.speciesFeature.cantripMeta", { spells: effect.spellName });
+    return withSpellcastingAbility(cantrip, spellcastingAbility, formatMeta);
+  }
+  if (effect.type === "always_prepared_spell") {
+    return withSpellcastingAbility(effect.spellName, spellcastingAbility, formatMeta);
+  }
+  return undefined;
+}
+
 function buildMetaForFeature(
-  feature: { key: string; effects: { type: string; spellName?: string; damageType?: string }[] },
+  feature: { key: string; effects: SpeciesMetaEffect[] },
   contributions: SpeciesFeatureContributions,
   spellcastingAbility: string | null,
   formatMeta: BuildSpeciesFeatureCardsInput["formatMeta"],
   formatLengthDisplay: (feet: number) => string,
 ): string | undefined {
   for (const effect of feature.effects) {
-    if (effect.type === "damage_resistance" && "damageType" in effect && effect.damageType) {
-      return formatMeta("combat.speciesFeature.damageResistanceMeta", { type: effect.damageType });
-    }
-    if (effect.type === "grant_cantrip" && effect.spellName) {
-      const parts = [formatMeta("combat.speciesFeature.cantripMeta", { spells: effect.spellName })];
-      if (spellcastingAbility) {
-        parts.push(formatMeta("combat.speciesFeature.spellcastingAbilityMeta", { ability: spellcastingAbility }));
-      }
-      return parts.join(" · ");
-    }
-    if (effect.type === "always_prepared_spell" && effect.spellName) {
-      const parts = [effect.spellName];
-      if (spellcastingAbility) {
-        parts.push(formatMeta("combat.speciesFeature.spellcastingAbilityMeta", { ability: spellcastingAbility }));
-      }
-      return parts.join(" · ");
-    }
+    const meta = speciesEffectMeta(effect, spellcastingAbility, formatMeta);
+    if (meta !== undefined) return meta;
   }
   return speciesFeatureMeta(feature.key, contributions, spellcastingAbility, formatMeta, formatLengthDisplay);
 }

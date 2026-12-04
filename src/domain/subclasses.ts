@@ -156,27 +156,32 @@ export function subclassFeaturesAtLevel(subclass: SubclassData | null, level: nu
   return subclass.features.filter((feature) => feature.grantedAtLevel === level);
 }
 
+type ChooseFeatureOptionEffect = Extract<ClassFeatureEffect, { type: "choose_feature_option" }>;
+
+function selectedFeatureOption(effect: ChooseFeatureOptionEffect, featureChoices: Record<string, string>) {
+  const selectedKey = featureChoices[effect.choiceKey];
+  return selectedKey ? effect.options.find((entry) => entry.key === selectedKey) : undefined;
+}
+
+/** Always-prepared spell names from one feature effect, including the selected option of a choice. */
+export function alwaysPreparedSpellNamesFromEffect(
+  effect: ClassFeatureEffect,
+  featureChoices: Record<string, string>,
+): string[] {
+  if (effect.type === "always_prepared_spells") return effect.spellNames;
+  if (effect.type !== "choose_feature_option") return [];
+  return selectedFeatureOption(effect, featureChoices)?.spellNames ?? [];
+}
+
 export function alwaysPreparedSpellNamesFromSubclass(
   subclass: SubclassData | null,
   level: number,
   subclassFeatureChoices: Record<string, string> = {},
 ): string[] {
   if (!subclass) return [];
-  const names: string[] = [];
-  for (const feature of activeSubclassFeatures(subclass, level)) {
-    for (const effect of feature.effects) {
-      if (effect.type === "always_prepared_spells") {
-        names.push(...effect.spellNames);
-      }
-      if (effect.type === "choose_feature_option") {
-        const selectedKey = subclassFeatureChoices[effect.choiceKey];
-        if (!selectedKey) continue;
-        const option = effect.options.find((entry) => entry.key === selectedKey);
-        if (option?.spellNames) names.push(...option.spellNames);
-      }
-    }
-  }
-  return names;
+  return activeSubclassFeatures(subclass, level).flatMap((feature) =>
+    feature.effects.flatMap((effect) => alwaysPreparedSpellNamesFromEffect(effect, subclassFeatureChoices)),
+  );
 }
 
 export function alwaysPreparedSpellKeysFromSubclass(
@@ -227,26 +232,23 @@ export function isImplicitSingleCombatOption(
   );
 }
 
+function optionCombatCardsFromEffect(
+  effect: ClassFeatureEffect,
+  subclassFeatureChoices: Record<string, string>,
+): FeatureOptionCombatCard[] {
+  if (effect.type !== "choose_feature_option") return [];
+  if (isImplicitSingleCombatOption(effect)) return effect.options[0]?.combatCards ?? [];
+  return selectedFeatureOption(effect, subclassFeatureChoices)?.combatCards ?? [];
+}
+
 export function selectedSubclassOptionCombatCards(
   subclass: SubclassData | null,
   subclassFeatureChoices: Record<string, string> = {},
 ): FeatureOptionCombatCard[] {
   if (!subclass) return [];
-  const cards: FeatureOptionCombatCard[] = [];
-  for (const feature of subclass.features) {
-    for (const effect of feature.effects) {
-      if (effect.type !== "choose_feature_option") continue;
-      if (isImplicitSingleCombatOption(effect)) {
-        cards.push(...(effect.options[0]?.combatCards ?? []));
-        continue;
-      }
-      const selectedKey = subclassFeatureChoices[effect.choiceKey];
-      if (!selectedKey) continue;
-      const option = effect.options.find((entry) => entry.key === selectedKey);
-      if (option?.combatCards) cards.push(...option.combatCards);
-    }
-  }
-  return cards;
+  return subclass.features.flatMap((feature) =>
+    feature.effects.flatMap((effect) => optionCombatCardsFromEffect(effect, subclassFeatureChoices)),
+  );
 }
 
 export function subclassFeatureChoiceOptions(

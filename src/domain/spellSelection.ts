@@ -25,7 +25,7 @@ import {
   resolvePreparedSpellCount,
   slotsByLevelFromRow,
 } from "./spellcasting";
-import { activeSubclassFeatures, findSubclass } from "./subclasses";
+import { activeSubclassFeatures, alwaysPreparedSpellNamesFromEffect, findSubclass } from "./subclasses";
 import type { ClassFeatureSpellPickSet } from "../data/types";
 import type { ResolvedClassLevel } from "./classLevels";
 import { effectiveLevelPath, resolvedClassLevels } from "./classLevels";
@@ -823,15 +823,9 @@ function speciesGrantedSpells(input: BuildGrantedSpellsInput): GrantedSpellEntry
 
 function featureEffectSpellNames(
   feature: FeatureWithSpellEffects,
-  subclassFeatureChoices?: Record<string, string>,
+  subclassFeatureChoices: Record<string, string> = {},
 ): string[] {
-  return feature.effects.flatMap((effect) => {
-    if (effect.type === "always_prepared_spells") return effect.spellNames;
-    if (effect.type !== "choose_feature_option" || !subclassFeatureChoices) return [];
-    const selectedKey = subclassFeatureChoices[effect.choiceKey];
-    if (!selectedKey) return [];
-    return effect.options.find((entry) => entry.key === selectedKey)?.spellNames ?? [];
-  });
+  return feature.effects.flatMap((effect) => alwaysPreparedSpellNamesFromEffect(effect, subclassFeatureChoices));
 }
 
 function featureGrantedSpells(
