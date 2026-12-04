@@ -57,41 +57,37 @@ function libraryErrorMessage(
   return t("account.libraryError");
 }
 
-export function AccountPage() {
-  const { t } = useLocale();
-  const navigate = useNavigate();
-  const { character, dispatch: characterDispatch } = useCharacter();
-  const { members, dispatch: campaignDispatch } = useCampaign();
-  const [identity, setIdentity] = useState<ClaimedIdentity | null>(() => loadClaimedIdentity());
-  const [editing, setEditing] = useState(() => loadClaimedIdentity() == null);
-  const [email, setEmail] = useState(() => loadClaimedIdentity()?.email ?? "");
-  const [library, setLibrary] = useState<{
-    email: string;
-    characters: LibraryCharacterSummary[];
-    campaigns: LibraryCampaignSummary[];
-  } | null>(null);
-  const [characterName, setCharacterName] = useState("");
-  const [campaignName, setCampaignName] = useState("");
-  const [seatChoice, setSeatChoice] = useState<Record<string, string>>({});
-  const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
-  const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const campaignBinding = useSyncExternalStore(
-    subscribeLibrarySession,
-    getLibraryCampaignBinding,
-    getLibraryCampaignBinding,
-  );
-  const matchingLibrary = library && identity && library.email === identity.email ? library : null;
-  const activeCampaignId =
-    identity && campaignBinding?.email === identity.email ? campaignBinding.campaignId : null;
-  const characters = matchingLibrary?.characters ?? [];
-  const campaigns = matchingLibrary?.campaigns ?? [];
-  const libraryReady = matchingLibrary != null;
+interface PlayerLibrary {
+  email: string;
+  characters: LibraryCharacterSummary[];
+  campaigns: LibraryCampaignSummary[];
+}
 
-  useEffect(() => {
-    document.title = `${t("account.pageTitle")} — ${t("app.pageTitle")}`;
-  }, [t]);
+async function fetchPlayerLibrary(email: string): Promise<PlayerLibrary> {
+  const client = getLibraryClient();
+  const [characters, campaigns] = await Promise.all([client.listCharacters(email), client.listCampaigns(email)]);
+  return { email, characters, campaigns };
+}
+
+/** The library rows for the claimed identity; a listing loaded for another email is ignored. */
+function visibleLibrary(
+  library: PlayerLibrary | null,
+  identity: ClaimedIdentity | null,
+  campaignBinding: ReturnType<typeof getLibraryCampaignBinding>,
+) {
+  const matchingLibrary = library && identity && library.email === identity.email ? library : null;
+  return {
+    characters: matchingLibrary?.characters ?? [],
+    campaigns: matchingLibrary?.campaigns ?? [],
+    libraryReady: matchingLibrary != null,
+    activeCampaignId: identity && campaignBinding?.email === identity.email ? campaignBinding.campaignId : null,
+  };
+}
+
+/** The claimed player's library listing, loaded when the identity changes. */
+function usePlayerLibrary(identity: ClaimedIdentity | null, setError: (message: string | null) => void) {
+  const { t } = useLocale();
+  const [library, setLibrary] = useState<PlayerLibrary | null>(null);
 
   useEffect(() => {
     if (!identity) return;
@@ -99,14 +95,9 @@ export function AccountPage() {
 
     void (async () => {
       try {
-        const client = getLibraryClient();
-        await client.ensurePlayer(identity.email);
-        const [nextCharacters, nextCampaigns] = await Promise.all([
-          client.listCharacters(identity.email),
-          client.listCampaigns(identity.email),
-        ]);
-        if (cancelled) return;
-        setLibrary({ email: identity.email, characters: nextCharacters, campaigns: nextCampaigns });
+        await getLibraryClient().ensurePlayer(identity.email);
+        const next = await fetchPlayerLibrary(identity.email);
+        if (!cancelled) setLibrary(next);
       } catch (caught) {
         if (!cancelled) setError(libraryErrorMessage(caught, t));
       }
@@ -115,16 +106,226 @@ export function AccountPage() {
     return () => {
       cancelled = true;
     };
-  }, [identity, t]);
+  }, [identity, t, setError]);
 
   async function reload(nextIdentity: ClaimedIdentity): Promise<void> {
-    const client = getLibraryClient();
-    const [nextCharacters, nextCampaigns] = await Promise.all([
-      client.listCharacters(nextIdentity.email),
-      client.listCampaigns(nextIdentity.email),
-    ]);
-    setLibrary({ email: nextIdentity.email, characters: nextCharacters, campaigns: nextCampaigns });
+    setLibrary(await fetchPlayerLibrary(nextIdentity.email));
   }
+
+  return { library, setLibrary, reload };
+}
+
+function ClaimedIdentityPanel({
+  identity,
+  pending,
+  onChange,
+  onForget,
+}: {
+  identity: ClaimedIdentity;
+  pending: boolean;
+  onChange: () => void;
+  onForget: () => void;
+}) {
+  const { t } = useLocale();
+  return (
+    <>
+      <p className={styles.note}>
+        {t("account.claimedAs", { email: identity.email })}
+      </p>
+      <div className={styles.actions}>
+        <button type="button" className={styles.buttonSecondary} onClick={onChange} disabled={pending}>
+          {t("account.changeIdentity")}
+        </button>
+        <button type="button" className={styles.buttonSecondary} onClick={onForget} disabled={pending}>
+          {t("account.forget")}
+        </button>
+      </div>
+      <p className={styles.hint}>{t("account.forgetHint")}</p>
+    </>
+  );
+}
+
+function IdentityForm({
+  email,
+  identity,
+  pending,
+  onEmailChange,
+  onSubmit,
+  onCancel,
+}: {
+  email: string;
+  identity: ClaimedIdentity | null;
+  pending: boolean;
+  onEmailChange: (email: string) => void;
+  onSubmit: (event: SubmitEvent<HTMLFormElement>) => void;
+  onCancel: (identity: ClaimedIdentity) => void;
+}) {
+  const { t } = useLocale();
+  return (
+    <form className={styles.form} onSubmit={onSubmit}>
+      <div className={styles.fields}>
+        <div className={styles.field}>
+          <label htmlFor="account-email">{t("account.email")}</label>
+          <input
+            id="account-email"
+            type="email"
+            autoComplete="email"
+            inputMode="email"
+            value={email}
+            onChange={(event) => onEmailChange(event.target.value)}
+          />
+        </div>
+      </div>
+      <div className={styles.actions}>
+        <button type="submit" className={styles.button} disabled={pending}>
+          {t("account.continue")}
+        </button>
+        {identity ? (
+          <button
+            type="button"
+            className={styles.buttonSecondary}
+            disabled={pending}
+            onClick={() => onCancel(identity)}
+          >
+            {t("account.cancel")}
+          </button>
+        ) : null}
+      </div>
+    </form>
+  );
+}
+
+function CharacterRow({
+  row,
+  campaigns,
+  pending,
+  seatChoice,
+  onSeatChoice,
+  onOpen,
+  onSeat,
+  onUnseat,
+  onDelete,
+}: {
+  row: LibraryCharacterSummary;
+  campaigns: LibraryCampaignSummary[];
+  pending: boolean;
+  seatChoice: string;
+  onSeatChoice: (campaignId: string) => void;
+  onOpen: () => void;
+  onSeat: (event: SubmitEvent<HTMLFormElement>) => void;
+  onUnseat: (characterId: string, campaignId: string) => void;
+  onDelete: () => void;
+}) {
+  const { t } = useLocale();
+  return (
+    <li className={styles.item}>
+      <div>
+        <span className={styles.itemTitle}>{row.title}</span>
+        <span className={styles.meta}>
+          {row.campaignTitle ? t("account.inCampaign", { campaign: row.campaignTitle }) : t("account.notSeated")}
+        </span>
+      </div>
+      <div className={styles.itemActions}>
+        <button type="button" className={styles.button} disabled={pending} onClick={onOpen}>
+          {t("account.open")}
+        </button>
+        {row.campaignId ? (
+          <button
+            type="button"
+            className={styles.buttonSecondary}
+            disabled={pending}
+            onClick={() => {
+              if (row.campaignId) onUnseat(row.id, row.campaignId);
+            }}
+          >
+            {t("account.unseat")}
+          </button>
+        ) : (
+          <form className={styles.inlineForm} onSubmit={onSeat}>
+            <select
+              aria-label={t("account.chooseCampaign")}
+              value={seatChoice}
+              disabled={pending || campaigns.length === 0}
+              onChange={(event) => onSeatChoice(event.target.value)}
+            >
+              <option value="">{t("account.chooseCampaign")}</option>
+              {campaigns.map((campaign) => (
+                <option key={campaign.id} value={campaign.id}>
+                  {campaign.title}
+                </option>
+              ))}
+            </select>
+            <button type="submit" className={styles.buttonSecondary} disabled={pending || campaigns.length === 0}>
+              {t("account.seat")}
+            </button>
+          </form>
+        )}
+        <button type="button" className={styles.buttonSecondary} disabled={pending} onClick={onDelete}>
+          {t("account.delete")}
+        </button>
+      </div>
+    </li>
+  );
+}
+
+function CampaignRow({
+  row,
+  active,
+  pending,
+  onOpen,
+  onDelete,
+}: {
+  row: LibraryCampaignSummary;
+  active: boolean;
+  pending: boolean;
+  onOpen: () => void;
+  onDelete: () => void;
+}) {
+  const { t } = useLocale();
+  return (
+    <li className={active ? `${styles.item} ${styles.itemActive}` : styles.item}>
+      <div>
+        <span className={styles.itemTitle}>{row.title}</span>
+        <span className={styles.meta}>{t("account.memberCount", { count: row.memberCount })}</span>
+      </div>
+      <div className={styles.itemActions}>
+        <button type="button" className={styles.button} disabled={pending} onClick={onOpen}>
+          {t("account.open")}
+        </button>
+        <button type="button" className={styles.buttonSecondary} disabled={pending} onClick={onDelete}>
+          {t("account.delete")}
+        </button>
+      </div>
+    </li>
+  );
+}
+
+export function AccountPage() {
+  const { t } = useLocale();
+  const navigate = useNavigate();
+  const { character, dispatch: characterDispatch } = useCharacter();
+  const { members, dispatch: campaignDispatch } = useCampaign();
+  const [identity, setIdentity] = useState<ClaimedIdentity | null>(() => loadClaimedIdentity());
+  const [editing, setEditing] = useState(() => loadClaimedIdentity() == null);
+  const [email, setEmail] = useState(() => loadClaimedIdentity()?.email ?? "");
+  const [characterName, setCharacterName] = useState("");
+  const [campaignName, setCampaignName] = useState("");
+  const [seatChoice, setSeatChoice] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
+  const { library, setLibrary, reload } = usePlayerLibrary(identity, setError);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const campaignBinding = useSyncExternalStore(
+    subscribeLibrarySession,
+    getLibraryCampaignBinding,
+    getLibraryCampaignBinding,
+  );
+  const { characters, campaigns, libraryReady, activeCampaignId } = visibleLibrary(library, identity, campaignBinding);
+
+  useEffect(() => {
+    document.title = `${t("account.pageTitle")} — ${t("app.pageTitle")}`;
+  }, [t]);
 
   async function run(action: () => Promise<void>): Promise<void> {
     setError(null);
@@ -334,55 +535,25 @@ export function AccountPage() {
       <section className={styles.section} aria-labelledby="account-identity-heading">
         <h2 id="account-identity-heading">{t("account.identityTitle")}</h2>
         {identity && !editing ? (
-          <>
-            <p className={styles.note}>
-              {t("account.claimedAs", { email: identity.email })}
-            </p>
-            <div className={styles.actions}>
-              <button type="button" className={styles.buttonSecondary} onClick={() => setEditing(true)} disabled={pending}>
-                {t("account.changeIdentity")}
-              </button>
-              <button type="button" className={styles.buttonSecondary} onClick={forgetIdentity} disabled={pending}>
-                {t("account.forget")}
-              </button>
-            </div>
-            <p className={styles.hint}>{t("account.forgetHint")}</p>
-          </>
+          <ClaimedIdentityPanel
+            identity={identity}
+            pending={pending}
+            onChange={() => setEditing(true)}
+            onForget={forgetIdentity}
+          />
         ) : (
-          <form className={styles.form} onSubmit={submitIdentity}>
-            <div className={styles.fields}>
-              <div className={styles.field}>
-                <label htmlFor="account-email">{t("account.email")}</label>
-                <input
-                  id="account-email"
-                  type="email"
-                  autoComplete="email"
-                  inputMode="email"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                />
-              </div>
-            </div>
-            <div className={styles.actions}>
-              <button type="submit" className={styles.button} disabled={pending}>
-                {t("account.continue")}
-              </button>
-              {identity ? (
-                <button
-                  type="button"
-                  className={styles.buttonSecondary}
-                  disabled={pending}
-                  onClick={() => {
-                    setEmail(identity.email);
-                    setEditing(false);
-                    setError(null);
-                  }}
-                >
-                  {t("account.cancel")}
-                </button>
-              ) : null}
-            </div>
-          </form>
+          <IdentityForm
+            email={email}
+            identity={identity}
+            pending={pending}
+            onEmailChange={setEmail}
+            onSubmit={submitIdentity}
+            onCancel={(current) => {
+              setEmail(current.email);
+              setEditing(false);
+              setError(null);
+            }}
+          />
         )}
       </section>
 
@@ -426,67 +597,18 @@ export function AccountPage() {
             {libraryReady && characters.length === 0 ? <p className={styles.empty}>{t("account.emptyCharacters")}</p> : null}
             <ul className={styles.list}>
               {characters.map((row) => (
-                <li key={row.id} className={styles.item}>
-                  <div>
-                    <span className={styles.itemTitle}>{row.title}</span>
-                    <span className={styles.meta}>
-                      {row.campaignTitle
-                        ? t("account.inCampaign", { campaign: row.campaignTitle })
-                        : t("account.notSeated")}
-                    </span>
-                  </div>
-                  <div className={styles.itemActions}>
-                    <button
-                      type="button"
-                      className={styles.button}
-                      disabled={pending}
-                      onClick={() => void openCharacter(row.id)}
-                    >
-                      {t("account.open")}
-                    </button>
-                    {row.campaignId ? (
-                      <button
-                        type="button"
-                        className={styles.buttonSecondary}
-                        disabled={pending}
-                        onClick={() => {
-                          if (row.campaignId) unseat(row.id, row.campaignId);
-                        }}
-                      >
-                        {t("account.unseat")}
-                      </button>
-                    ) : (
-                      <form className={styles.inlineForm} onSubmit={(event) => seat(event, row.id)}>
-                        <select
-                          aria-label={t("account.chooseCampaign")}
-                          value={seatChoice[row.id] ?? ""}
-                          disabled={pending || campaigns.length === 0}
-                          onChange={(event) =>
-                            setSeatChoice((current) => ({ ...current, [row.id]: event.target.value }))
-                          }
-                        >
-                          <option value="">{t("account.chooseCampaign")}</option>
-                          {campaigns.map((campaign) => (
-                            <option key={campaign.id} value={campaign.id}>
-                              {campaign.title}
-                            </option>
-                          ))}
-                        </select>
-                        <button type="submit" className={styles.buttonSecondary} disabled={pending || campaigns.length === 0}>
-                          {t("account.seat")}
-                        </button>
-                      </form>
-                    )}
-                    <button
-                      type="button"
-                      className={styles.buttonSecondary}
-                      disabled={pending}
-                      onClick={() => setPendingDelete({ kind: "character", id: row.id, title: row.title })}
-                    >
-                      {t("account.delete")}
-                    </button>
-                  </div>
-                </li>
+                <CharacterRow
+                  key={row.id}
+                  row={row}
+                  campaigns={campaigns}
+                  pending={pending}
+                  seatChoice={seatChoice[row.id] ?? ""}
+                  onSeatChoice={(campaignId) => setSeatChoice((current) => ({ ...current, [row.id]: campaignId }))}
+                  onOpen={() => void openCharacter(row.id)}
+                  onSeat={(event) => seat(event, row.id)}
+                  onUnseat={unseat}
+                  onDelete={() => setPendingDelete({ kind: "character", id: row.id, title: row.title })}
+                />
               ))}
             </ul>
           </section>
@@ -508,33 +630,14 @@ export function AccountPage() {
             {libraryReady && campaigns.length === 0 ? <p className={styles.empty}>{t("account.emptyCampaigns")}</p> : null}
             <ul className={styles.list}>
               {campaigns.map((row) => (
-                <li
+                <CampaignRow
                   key={row.id}
-                  className={activeCampaignId === row.id ? `${styles.item} ${styles.itemActive}` : styles.item}
-                >
-                  <div>
-                    <span className={styles.itemTitle}>{row.title}</span>
-                    <span className={styles.meta}>{t("account.memberCount", { count: row.memberCount })}</span>
-                  </div>
-                  <div className={styles.itemActions}>
-                    <button
-                      type="button"
-                      className={styles.button}
-                      disabled={pending}
-                      onClick={() => void openCampaign(row.id)}
-                    >
-                      {t("account.open")}
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.buttonSecondary}
-                      disabled={pending}
-                      onClick={() => setPendingDelete({ kind: "campaign", id: row.id, title: row.title })}
-                    >
-                      {t("account.delete")}
-                    </button>
-                  </div>
-                </li>
+                  row={row}
+                  active={activeCampaignId === row.id}
+                  pending={pending}
+                  onOpen={() => void openCampaign(row.id)}
+                  onDelete={() => setPendingDelete({ kind: "campaign", id: row.id, title: row.title })}
+                />
               ))}
             </ul>
           </section>
