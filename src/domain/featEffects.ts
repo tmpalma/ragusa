@@ -745,6 +745,110 @@ function applyAbilityScoreIncrease(
   }
 }
 
+interface FeatEffectContext {
+  featKey: string;
+  featChoices: FeatChoices;
+  baseAbilityScores: Record<AbilityId, number>;
+  wornArmor: ArmorData[];
+  proficiencyBonus: number;
+}
+
+function applyFeatResistance(
+  contributions: FeatContributions,
+  effect: Extract<FeatEffect, { type: "resistance" }>,
+  featChoices: FeatChoices,
+): void {
+  if (!effect.chooseDamageType) {
+    contributions.resistances.push(...effect.damageTypes);
+    return;
+  }
+  if (featChoices.damageTypePick) contributions.resistances.push(featChoices.damageTypePick);
+}
+
+function applyFeatExpertise(
+  contributions: FeatContributions,
+  effect: Extract<FeatEffect, { type: "grant_expertise" }>,
+  featKey: string,
+  featChoices: FeatChoices,
+): void {
+  const { skillSlots } = featProficiencySlotCount(featKey);
+  let pickIndex = 0;
+  for (const pick of featChoices.proficiencyPicks.slice(skillSlots)) {
+    if (pickIndex >= effect.count) break;
+    if (pick?.kind !== "skill") continue;
+    if (effect.skillIds && !effect.skillIds.includes(pick.id)) continue;
+    contributions.expertiseSkillIds.push(pick.id);
+    pickIndex += 1;
+  }
+}
+
+function applyFeatAbilityScoreIncrease(
+  contributions: FeatContributions,
+  effect: Extract<FeatEffect, { type: "ability_score_increase" }>,
+  context: FeatEffectContext,
+): void {
+  const { abilityIncreases } = context.featChoices;
+  applyAbilityScoreIncrease(effect, context.baseAbilityScores, abilityIncreases, contributions.abilityScoreBonuses);
+  if (!effect.grantSaveProficiency) return;
+  const allowed = effect.allowedAbilities ?? ABILITIES.map(({ id }) => id);
+  for (const ability of allowed) {
+    if ((abilityIncreases[ability] ?? 0) > 0) contributions.savingThrowProficiencies.push(ability);
+  }
+}
+
+function applyFeatEffect(contributions: FeatContributions, effect: FeatEffect, context: FeatEffectContext): void {
+  switch (effect.type) {
+    case "initiative_add_proficiency":
+      contributions.initiativeAddProficiency = true;
+      break;
+    case "ac_bonus_in_armor":
+      if (hasBodyArmor(context.wornArmor)) contributions.acBonus += effect.amount;
+      break;
+    case "ranged_attack_bonus":
+      contributions.rangedAttackBonus += effect.amount;
+      break;
+    case "light_extra_attack_add_ability_mod":
+      contributions.lightExtraAttackAddsAbilityMod = true;
+      break;
+    case "hp_per_level":
+      contributions.hpPerLevel += effect.amount;
+      break;
+    case "unarmed_damage_die":
+      contributions.unarmedDamageDie = effect.die;
+      break;
+    case "walk_speed_bonus":
+      contributions.walkSpeedBonusFeet += effect.feet;
+      break;
+    case "grant_armor_categories":
+      contributions.armorCategoryGrants.push(...effect.categories);
+      if (effect.shieldProficiency) contributions.shieldProficiencyGrant = true;
+      break;
+    case "grant_weapon_proficiency":
+      contributions.weaponProficiencyGrants.push(effect.proficiency);
+      break;
+    case "weapon_damage_bonus":
+      contributions.weaponDamageBonusRules.push({
+        amount: effect.amountFormula === "proficiency_bonus" ? context.proficiencyBonus : (effect.amount ?? 0),
+        filter: effect.filter,
+      });
+      break;
+    case "medium_armor_dex_cap":
+      contributions.mediumArmorDexCap = effect.cap;
+      break;
+    case "resistance":
+      applyFeatResistance(contributions, effect, context.featChoices);
+      break;
+    case "grant_expertise":
+      applyFeatExpertise(contributions, effect, context.featKey, context.featChoices);
+      break;
+    case "ability_score_increase":
+      applyFeatAbilityScoreIncrease(contributions, effect, context);
+      break;
+    default:
+      break;
+  }
+}
+
 export function collectFeatContributions(
   activeFeatKeys: string[],
   featChoicesFor: (featKey: string, slotIndex?: number) => FeatChoices,
@@ -774,95 +878,15 @@ export function collectFeatContributions(
   activeFeatKeys.forEach((featKey, slotIndex) => {
     const definition = findFeatDefinition(featKey);
     if (!definition) return;
-    const featChoices = featChoicesFor(featKey, slotIndex);
-
+    const context: FeatEffectContext = {
+      featKey,
+      featChoices: featChoicesFor(featKey, slotIndex),
+      baseAbilityScores,
+      wornArmor,
+      proficiencyBonus,
+    };
     for (const effect of definition.effects) {
-      switch (effect.type) {
-        case "initiative_add_proficiency":
-          contributions.initiativeAddProficiency = true;
-          break;
-        case "ac_bonus_in_armor":
-          if (hasBodyArmor(wornArmor)) {
-            contributions.acBonus += effect.amount;
-          }
-          break;
-        case "ranged_attack_bonus":
-          contributions.rangedAttackBonus += effect.amount;
-          break;
-        case "light_extra_attack_add_ability_mod":
-          contributions.lightExtraAttackAddsAbilityMod = true;
-          break;
-        case "hp_per_level":
-          contributions.hpPerLevel += effect.amount;
-          break;
-        case "unarmed_damage_die":
-          contributions.unarmedDamageDie = effect.die;
-          break;
-        case "walk_speed_bonus":
-          contributions.walkSpeedBonusFeet += effect.feet;
-          break;
-        case "grant_armor_categories":
-          contributions.armorCategoryGrants.push(...effect.categories);
-          if (effect.shieldProficiency) {
-            contributions.shieldProficiencyGrant = true;
-          }
-          break;
-        case "grant_weapon_proficiency":
-          contributions.weaponProficiencyGrants.push(effect.proficiency);
-          break;
-        case "weapon_damage_bonus": {
-          const amount =
-            effect.amountFormula === "proficiency_bonus" ? proficiencyBonus : (effect.amount ?? 0);
-          contributions.weaponDamageBonusRules.push({ amount, filter: effect.filter });
-          break;
-        }
-        case "medium_armor_dex_cap":
-          contributions.mediumArmorDexCap = effect.cap;
-          break;
-        case "resistance": {
-          const chosen = effect.chooseDamageType ? featChoices.damageTypePick : null;
-          if (chosen) {
-            contributions.resistances.push(chosen);
-          } else if (!effect.chooseDamageType) {
-            contributions.resistances.push(...effect.damageTypes);
-          }
-          break;
-        }
-        case "grant_expertise": {
-          const { skillSlots } = featProficiencySlotCount(featKey);
-          let pickIndex = 0;
-          for (let slotIndex = skillSlots; slotIndex < featChoices.proficiencyPicks.length; slotIndex += 1) {
-            const pick = featChoices.proficiencyPicks[slotIndex];
-            if (pick?.kind !== "skill") continue;
-            if (effect.skillIds && !effect.skillIds.includes(pick.id)) continue;
-            if (pickIndex < effect.count) {
-              contributions.expertiseSkillIds.push(pick.id);
-              pickIndex += 1;
-            }
-          }
-          break;
-        }
-        case "ability_score_increase": {
-          applyAbilityScoreIncrease(
-            effect,
-            baseAbilityScores,
-            featChoices.abilityIncreases,
-            contributions.abilityScoreBonuses,
-          );
-          if (effect.grantSaveProficiency) {
-            const allowed = effect.allowedAbilities ?? ABILITIES.map(({ id }) => id);
-            for (const ability of allowed) {
-              const increase = featChoices.abilityIncreases[ability] ?? 0;
-              if (increase > 0) {
-                contributions.savingThrowProficiencies.push(ability);
-              }
-            }
-          }
-          break;
-        }
-        default:
-          break;
-      }
+      applyFeatEffect(contributions, effect, context);
     }
   });
 
@@ -879,87 +903,88 @@ export function inspiringLeaderTempHp(
   return level + (abilityModifiers[asiAbility] ?? 0);
 }
 
-export function buildFeatSpecialFeatureCards(input: {
+type FeatCombatReferenceOptionsEffect = Extract<FeatEffect, { type: "combat_reference_options" }>;
+
+interface FeatSpecialFeatureCardsInput {
   feats: FeatData[];
   level?: number;
   abilityModifiers?: Record<AbilityId, number>;
   featChoicesFor?: (featKey: string) => FeatChoices;
-}): FeatSpecialFeatureCard[] {
-  const cards: FeatSpecialFeatureCard[] = [];
+}
+
+function isSpecialTraitsFeat(definition: FeatDefinition | null | undefined): definition is FeatDefinition {
+  return Boolean(definition?.combatSurface && !definition.actionTiming && !definition.actionTimings?.length);
+}
+
+function untimedReferenceMechanics(referenceEffect: FeatCombatReferenceOptionsEffect | null) {
+  if (!referenceEffect) return null;
+  const options = referenceEffect.options.filter((option) => !option.actionTiming);
+  if (options.length === 0) return null;
+  return { intro: featCombatReferenceIntro(referenceEffect), options };
+}
+
+function inspiringLeaderMeta(featKey: string, input: FeatSpecialFeatureCardsInput): { meta?: string } {
+  if (featKey !== "inspiring-leader" || input.level == null || !input.featChoicesFor) return {};
   const abilityModifiers = input.abilityModifiers ?? ({} as Record<AbilityId, number>);
+  const tempHp = inspiringLeaderTempHp(input.featChoicesFor(featKey), input.level, abilityModifiers);
+  return tempHp == null ? {} : { meta: String(tempHp) };
+}
 
-  for (const feat of input.feats) {
-    const definition = findFeatDefinition(feat.key);
-    if (!definition?.combatSurface || definition.actionTiming || definition.actionTimings?.length) continue;
+function embeddedUseTrackerFields(featKey: string): { useTrackerFeatKey?: string } {
+  return FEAT_EMBEDDED_USE_TRACKER_KEYS.has(featKey) ? { useTrackerFeatKey: featKey } : {};
+}
 
-    const referenceEffect = featCombatReferenceEffect(definition);
-    if (
-      referenceEffect &&
-      referenceEffect.options.length > 0 &&
-      referenceEffect.options.every((option) => option.actionTiming)
-    ) {
-      continue;
-    }
+function referenceFeatSpecialFeatureCard(
+  feat: FeatData,
+  reference: NonNullable<ReturnType<typeof featDescriptionReference>>,
+  input: FeatSpecialFeatureCardsInput,
+): FeatSpecialFeatureCard {
+  const referenceTable = reference.trailing ? parseFeatReferenceTable(reference.trailing) : null;
+  const hideTrailing = featShouldHideDescriptionTrailing(feat.key) || referenceTable;
+  return {
+    id: `feat-special-${feat.key}`,
+    featKey: feat.key,
+    name: feat.name,
+    description: reference.intro,
+    ...inspiringLeaderMeta(feat.key, input),
+    referenceOptions: reference.options,
+    referenceTrailing: hideTrailing ? undefined : reference.trailing,
+    ...(referenceTable ? { referenceTableTitle: referenceTable.title, referenceTable: referenceTable.options } : {}),
+    ...embeddedUseTrackerFields(feat.key),
+  };
+}
 
-    const untimedReferenceEffect = referenceEffect
-      ? {
-          ...referenceEffect,
-          options: referenceEffect.options.filter((option) => !option.actionTiming),
-        }
-      : null;
+function buildFeatSpecialFeatureCard(
+  feat: FeatData,
+  input: FeatSpecialFeatureCardsInput,
+): FeatSpecialFeatureCard | null {
+  const definition = findFeatDefinition(feat.key);
+  if (!isSpecialTraitsFeat(definition)) return null;
 
-    const reference = featDescriptionReference(
-      feat.desc,
-      untimedReferenceEffect && untimedReferenceEffect.options.length > 0
-        ? { intro: featCombatReferenceIntro(untimedReferenceEffect), options: untimedReferenceEffect.options }
-        : null,
-    );
-    if (reference) {
-      const referenceTable = reference.trailing ? parseFeatReferenceTable(reference.trailing) : null;
-      const inspiringTempHp =
-        feat.key === "inspiring-leader" && input.level != null && input.featChoicesFor
-          ? inspiringLeaderTempHp(input.featChoicesFor(feat.key), input.level, abilityModifiers)
-          : null;
-      cards.push({
-        id: `feat-special-${feat.key}`,
-        featKey: feat.key,
-        name: feat.name,
-        description: reference.intro,
-        ...(inspiringTempHp != null ? { meta: String(inspiringTempHp) } : {}),
-        referenceOptions: reference.options,
-        referenceTrailing:
-          featShouldHideDescriptionTrailing(feat.key) || referenceTable ? undefined : reference.trailing,
-        ...(referenceTable
-          ? {
-              referenceTableTitle: referenceTable.title,
-              referenceTable: referenceTable.options,
-            }
-          : {}),
-        ...(FEAT_EMBEDDED_USE_TRACKER_KEYS.has(feat.key) ? { useTrackerFeatKey: feat.key } : {}),
-      });
-      continue;
-    }
-
-    if (referenceEffect && referenceEffect.options.some((option) => option.actionTiming)) {
-      continue;
-    }
-
-    const inspiringTempHp =
-      feat.key === "inspiring-leader" && input.level != null && input.featChoicesFor
-        ? inspiringLeaderTempHp(input.featChoicesFor(feat.key), input.level, abilityModifiers)
-        : null;
-
-    cards.push({
-      id: `feat-special-${feat.key}`,
-      featKey: feat.key,
-      name: feat.name,
-      description: feat.desc,
-      ...(inspiringTempHp != null ? { meta: String(inspiringTempHp) } : {}),
-      ...(FEAT_EMBEDDED_USE_TRACKER_KEYS.has(feat.key) ? { useTrackerFeatKey: feat.key } : {}),
-    });
+  const referenceEffect = featCombatReferenceEffect(definition);
+  const timedOptions = referenceEffect?.options.filter((option) => option.actionTiming) ?? [];
+  if (referenceEffect && timedOptions.length === referenceEffect.options.length && timedOptions.length > 0) {
+    return null;
   }
 
-  return cards;
+  const reference = featDescriptionReference(feat.desc, untimedReferenceMechanics(referenceEffect));
+  if (reference) return referenceFeatSpecialFeatureCard(feat, reference, input);
+  if (timedOptions.length > 0) return null;
+
+  return {
+    id: `feat-special-${feat.key}`,
+    featKey: feat.key,
+    name: feat.name,
+    description: feat.desc,
+    ...inspiringLeaderMeta(feat.key, input),
+    ...embeddedUseTrackerFields(feat.key),
+  };
+}
+
+export function buildFeatSpecialFeatureCards(input: FeatSpecialFeatureCardsInput): FeatSpecialFeatureCard[] {
+  return input.feats
+    .map((feat) => buildFeatSpecialFeatureCard(feat, input))
+    .filter((card): card is FeatSpecialFeatureCard => card != null);
 }
 
 export function derivedAbilityScores(
@@ -1058,31 +1083,35 @@ export function resolveFeatLimitedUsesMax(
   return Math.max(1, mod + (formula.plus ?? 0));
 }
 
+type FeatSummaryTranslate = (key: string, params?: Record<string, string | number>, fallback?: string) => string;
+
+function abilityIncreaseSummaryParts(
+  effect: Extract<FeatEffect, { type: "ability_score_increase" }>,
+  t: FeatSummaryTranslate,
+): string[] {
+  const abilityNames = effect.allowedAbilities?.map((id) => t(`rules.ability.${id}`)).join(", ");
+  const parts = [
+    abilityNames
+      ? t("character.featMechanicsAbilityIncrease", { points: effect.points, abilities: abilityNames })
+      : t("character.featMechanicsAbilityIncreaseAny", { points: effect.points }),
+  ];
+  if (effect.grantSaveProficiency) parts.push(t("character.featMechanicsSaveProficiency"));
+  return parts;
+}
+
 export function featMechanicsSummary(
   featKey: string,
-  t: (key: string, params?: Record<string, string | number>, fallback?: string) => string,
+  t: FeatSummaryTranslate,
 ): string | null {
   const definition = findFeatDefinition(featKey);
   if (!definition) return null;
 
   const parts: string[] = [];
   for (const effect of definition.effects) {
-    if (effect.type === "narrative" || effect.type === "combat_reference_options") continue;
     switch (effect.type) {
-      case "ability_score_increase": {
-        const abilityNames = effect.allowedAbilities
-          ? effect.allowedAbilities.map((id) => t(`rules.ability.${id}`)).join(", ")
-          : null;
-        parts.push(
-          abilityNames
-            ? t("character.featMechanicsAbilityIncrease", { points: effect.points, abilities: abilityNames })
-            : t("character.featMechanicsAbilityIncreaseAny", { points: effect.points }),
-        );
-        if (effect.grantSaveProficiency) {
-          parts.push(t("character.featMechanicsSaveProficiency"));
-        }
+      case "ability_score_increase":
+        parts.push(...abilityIncreaseSummaryParts(effect, t));
         break;
-      }
       case "grant_skill_proficiencies":
         parts.push(t("character.featMechanicsSkillProficiencies", { count: effect.count }));
         break;
@@ -1211,6 +1240,79 @@ export interface FeatProficiencyOptionContext {
   expertSkills?: readonly SkillId[];
 }
 
+type FeatProficiencySlotKind = ReturnType<typeof featProficiencySlotKind>;
+
+function proficientSkillsBeforeSlot(
+  picks: readonly (FeatProficiencyPick | null)[],
+  slotIndex: number,
+  proficientSkills: readonly SkillId[] | undefined,
+): Set<SkillId> {
+  const proficientSet = new Set(proficientSkills ?? []);
+  picks.slice(0, Math.max(slotIndex, 0)).forEach((pick) => {
+    if (pick?.kind === "skill") proficientSet.add(pick.id);
+  });
+  return proficientSet;
+}
+
+function isSkillPickAllowedForSlot(
+  slotKind: FeatProficiencySlotKind,
+  skillId: SkillId,
+  takenSkills: readonly SkillId[],
+  proficientSet: Set<SkillId>,
+  expertSet: Set<SkillId>,
+): boolean {
+  if (slotKind === "proficiency") return !takenSkills.includes(skillId);
+  if (slotKind === "expertise") return proficientSet.has(skillId) && !expertSet.has(skillId);
+  // proficiencyOrExpertise: any skill without expertise yet (new proficiency, or expertise on a proficient one).
+  return !expertSet.has(skillId);
+}
+
+function sameFeatProficiencyPick(a: FeatProficiencyPick | null, b: FeatProficiencyPick): boolean {
+  return a != null && a.kind === b.kind && a.id === b.id;
+}
+
+/** Skill Expert may pick the same skill for its proficiency slot (0) and its expertise slot (1). */
+function isSkillExpertProficiencyExpertisePair(
+  featKey: string | undefined,
+  pick: FeatProficiencyPick,
+  duplicateIndex: number,
+  index: number,
+): boolean {
+  return (
+    featKey === "skill-expert" &&
+    pick.kind === "skill" &&
+    duplicateIndex === 0 &&
+    index === 1 &&
+    featProficiencySlotKind(featKey, 0) === "proficiency" &&
+    featProficiencySlotKind(featKey, 1) === "expertise"
+  );
+}
+
+function isFeatProficiencyPickAllowed(
+  picks: readonly (FeatProficiencyPick | null)[],
+  index: number,
+  pick: FeatProficiencyPick,
+  takenSkills: readonly SkillId[],
+  takenTools: readonly ToolId[],
+  context: FeatProficiencyOptionContext,
+): boolean {
+  if (pick.kind !== "skill") return !takenTools.includes(pick.id);
+  const slotKind = context.featKey ? featProficiencySlotKind(context.featKey, index) : "proficiency";
+  const proficientSet = proficientSkillsBeforeSlot(picks, index, context.proficientSkills);
+  const expertSet = new Set(context.expertSkills ?? []);
+  return isSkillPickAllowedForSlot(slotKind, pick.id, takenSkills, proficientSet, expertSet);
+}
+
+function withFeatProficiencyPick(
+  picks: readonly (FeatProficiencyPick | null)[],
+  index: number,
+  pick: FeatProficiencyPick | null,
+): (FeatProficiencyPick | null)[] {
+  const next = [...picks];
+  next[index] = pick;
+  return next;
+}
+
 export function applyFeatProficiencyPick(
   picks: readonly (FeatProficiencyPick | null)[],
   index: number,
@@ -1220,49 +1322,87 @@ export function applyFeatProficiencyPick(
   context: FeatProficiencyOptionContext = {},
 ): (FeatProficiencyPick | null)[] | null {
   if (index < 0 || index >= picks.length) return null;
-  if (pick === null) {
-    if (picks[index] === null) return null;
-    const next = [...picks];
-    next[index] = null;
-    return next;
-  }
+  if (pick === null) return picks[index] === null ? null : withFeatProficiencyPick(picks, index, null);
+  if (!isFeatProficiencyPickAllowed(picks, index, pick, takenSkills, takenTools, context)) return null;
 
-  const slotKind = context.featKey ? featProficiencySlotKind(context.featKey, index) : "proficiency";
-  if (pick.kind === "skill") {
-    const proficientSet = new Set(context.proficientSkills ?? []);
-    picks.forEach((existing, pickIndex) => {
-      if (pickIndex < index && existing?.kind === "skill") proficientSet.add(existing.id);
-    });
-    const expertSet = new Set(context.expertSkills ?? []);
-    if (slotKind === "proficiency") {
-      if (takenSkills.includes(pick.id)) return null;
-    } else if (slotKind === "expertise") {
-      if (!proficientSet.has(pick.id) || expertSet.has(pick.id)) return null;
-    } else {
-      // proficiencyOrExpertise: any skill without expertise yet (new proficiency, or expertise on a proficient one).
-      if (expertSet.has(pick.id)) return null;
-    }
-  } else if (takenTools.includes(pick.id)) {
+  const duplicateIndex = picks.findIndex(
+    (existing, pickIndex) => pickIndex !== index && sameFeatProficiencyPick(existing, pick),
+  );
+  if (duplicateIndex >= 0 && !isSkillExpertProficiencyExpertisePair(context.featKey, pick, duplicateIndex, index)) {
     return null;
   }
+  if (sameFeatProficiencyPick(picks[index], pick)) return null;
+  return withFeatProficiencyPick(picks, index, pick);
+}
 
-  const samePick = (a: FeatProficiencyPick | null, b: FeatProficiencyPick) =>
-    a != null && a.kind === b.kind && a.id === b.id;
-  const duplicateIndex = picks.findIndex((existing, pickIndex) => pickIndex !== index && samePick(existing, pick));
-  if (duplicateIndex >= 0) {
-    const allowSkillExpertProficiencyExpertisePair =
-      context.featKey === "skill-expert" &&
-      pick.kind === "skill" &&
-      duplicateIndex === 0 &&
-      index === 1 &&
-      featProficiencySlotKind(context.featKey, 0) === "proficiency" &&
-      featProficiencySlotKind(context.featKey, 1) === "expertise";
-    if (!allowSkillExpertProficiencyExpertisePair) return null;
+function takenSetsExcludingSlot(
+  picks: readonly (FeatProficiencyPick | null)[],
+  slotIndex: number,
+  takenSkills: readonly SkillId[],
+  takenTools: readonly ToolId[],
+): { takenSkillSet: Set<SkillId>; takenToolSet: Set<ToolId> } {
+  const takenSkillSet = new Set<SkillId>(takenSkills);
+  const takenToolSet = new Set<ToolId>(takenTools);
+  picks.forEach((pick, index) => {
+    if (index === slotIndex || !pick) return;
+    if (pick.kind === "skill") takenSkillSet.add(pick.id);
+    else takenToolSet.add(pick.id);
+  });
+  return { takenSkillSet, takenToolSet };
+}
+
+function isSkillOptionAvailableForSlot(
+  slotKind: FeatProficiencySlotKind,
+  skillId: SkillId,
+  takenSkillSet: Set<SkillId>,
+  proficientSet: Set<SkillId>,
+  expertSet: Set<SkillId>,
+): boolean {
+  if (slotKind === "proficiency") return !takenSkillSet.has(skillId);
+  if (slotKind === "expertise") return proficientSet.has(skillId) && !expertSet.has(skillId);
+  return !expertSet.has(skillId) && (proficientSet.has(skillId) || !takenSkillSet.has(skillId));
+}
+
+function allowedSkillIdsForSlot(
+  slotKind: FeatProficiencySlotKind,
+  featKey: string | undefined,
+  grantEffect: Extract<FeatEffect, { type: "grant_skill_proficiencies" }> | null,
+): Set<SkillId> | null {
+  const expertiseEffect = featKey ? featExpertiseGrantEffect(featKey) : null;
+  const allowedSkillIds =
+    slotKind === "expertise" && expertiseEffect?.skillIds ? expertiseEffect.skillIds : grantEffect?.skillIds;
+  return allowedSkillIds ? new Set(allowedSkillIds) : null;
+}
+
+function allowedToolIdsForGrant(
+  grantEffect: Extract<FeatEffect, { type: "grant_skill_proficiencies" }> | null,
+): Set<ToolId> | null {
+  const allowedToolList =
+    grantEffect?.toolIds ?? grantEffect?.toolCategories?.flatMap((category) => toolsInCategories([category]));
+  return allowedToolList ? new Set<ToolId>(allowedToolList) : null;
+}
+
+function featSkillOptionsForSlot(
+  picks: readonly (FeatProficiencyPick | null)[],
+  slotIndex: number,
+  slotKind: FeatProficiencySlotKind,
+  takenSkillSet: Set<SkillId>,
+  grantEffect: Extract<FeatEffect, { type: "grant_skill_proficiencies" }> | null,
+  context: FeatProficiencyOptionContext,
+): FeatProficiencyPick[] {
+  const allowedSkills = allowedSkillIdsForSlot(slotKind, context.featKey, grantEffect);
+  const proficientSet = proficientSkillsBeforeSlot(picks, slotIndex, context.proficientSkills);
+  const expertSet = new Set(context.expertSkills ?? []);
+  const options: FeatProficiencyPick[] = SKILLS.filter(
+    (skill) =>
+      (!allowedSkills || allowedSkills.has(skill.id)) &&
+      isSkillOptionAvailableForSlot(slotKind, skill.id, takenSkillSet, proficientSet, expertSet),
+  ).map((skill) => ({ kind: "skill", id: skill.id }));
+  const currentPick = picks[slotIndex];
+  if (currentPick?.kind === "skill" && !options.some((option) => sameFeatProficiencyPick(option, currentPick))) {
+    options.unshift(currentPick);
   }
-  if (samePick(picks[index], pick)) return null;
-  const next = [...picks];
-  next[index] = pick;
-  return next;
+  return options;
 }
 
 export function availableFeatProficiencyOptions(
@@ -1273,63 +1413,18 @@ export function availableFeatProficiencyOptions(
   grantEffect: Extract<FeatEffect, { type: "grant_skill_proficiencies" }> | null = null,
   context: FeatProficiencyOptionContext = {},
 ): FeatProficiencyPick[] {
-  const takenSkillSet = new Set<SkillId>(takenSkills);
-  const takenToolSet = new Set<ToolId>(takenTools);
-  picks.forEach((pick, index) => {
-    if (index === slotIndex || !pick) return;
-    if (pick.kind === "skill") takenSkillSet.add(pick.id);
-    else takenToolSet.add(pick.id);
-  });
-
+  const { takenSkillSet, takenToolSet } = takenSetsExcludingSlot(picks, slotIndex, takenSkills, takenTools);
   const slotKind =
     context.featKey && slotIndex >= 0 ? featProficiencySlotKind(context.featKey, slotIndex) : "proficiency";
-  const expertiseEffect = context.featKey ? featExpertiseGrantEffect(context.featKey) : null;
-  const allowedSkillIds =
-    slotKind === "expertise" && expertiseEffect?.skillIds ? expertiseEffect.skillIds : grantEffect?.skillIds;
-  const allowedSkills = allowedSkillIds ? new Set(allowedSkillIds) : null;
+  const allowSkills = slotKind !== "proficiency" || (grantEffect?.allowSkills ?? true);
 
-  const proficientSet = new Set(context.proficientSkills ?? []);
-  picks.forEach((pick, index) => {
-    if (index < slotIndex && pick?.kind === "skill") proficientSet.add(pick.id);
-  });
-  const expertSet = new Set(context.expertSkills ?? []);
-
-  const allowSkills =
-    slotKind === "expertise" || slotKind === "proficiencyOrExpertise"
-      ? true
-      : (grantEffect?.allowSkills ?? true);
-  const allowedToolList =
-    grantEffect?.toolIds ??
-    grantEffect?.toolCategories?.flatMap((category) => toolsInCategories([category]));
-  const allowedToolIds = allowedToolList ? new Set<ToolId>(allowedToolList) : null;
-
-  const options: FeatProficiencyPick[] = [];
-  if (allowSkills || slotKind !== "proficiency") {
-    for (const skill of SKILLS) {
-      if (allowedSkills && !allowedSkills.has(skill.id)) continue;
-      if (slotKind === "proficiency") {
-        if (takenSkillSet.has(skill.id)) continue;
-      } else if (slotKind === "expertise") {
-        if (!proficientSet.has(skill.id) || expertSet.has(skill.id)) continue;
-      } else {
-        if (expertSet.has(skill.id)) continue;
-        if (proficientSet.has(skill.id)) {
-          if (expertSet.has(skill.id)) continue;
-        } else if (takenSkillSet.has(skill.id)) {
-          continue;
-        }
-      }
-      options.push({ kind: "skill", id: skill.id });
-    }
-    const currentPick = picks[slotIndex];
-    if (currentPick?.kind === "skill" && !options.some((option) => option.kind === "skill" && option.id === currentPick.id)) {
-      options.unshift(currentPick);
-    }
-  }
+  const options = allowSkills
+    ? featSkillOptionsForSlot(picks, slotIndex, slotKind, takenSkillSet, grantEffect, context)
+    : [];
+  const allowedToolIds = allowedToolIdsForGrant(grantEffect);
   if (allowedToolIds) {
     for (const toolId of TOOL_IDS) {
-      if (!allowedToolIds.has(toolId)) continue;
-      if (!takenToolSet.has(toolId)) options.push({ kind: "tool", id: toolId });
+      if (allowedToolIds.has(toolId) && !takenToolSet.has(toolId)) options.push({ kind: "tool", id: toolId });
     }
   }
   return options;
