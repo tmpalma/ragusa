@@ -1,5 +1,5 @@
-import type { AbilityId, ActionTiming } from "../data/types";
-import type { CombatCard } from "./combatActions";
+import type { AbilityId, ActionTiming, SpellData } from "../data/types";
+import type { CombatCard, SpellCombatMeta } from "./combatActions";
 import { findSpellByKey, type CharacterSpellEntry } from "./spellSelection";
 
 const SAVE_ABILITY_PATTERN =
@@ -219,31 +219,39 @@ export function resolveSpellAttackBonus(
   return resolveSpellCastStat(entry, context, "attack");
 }
 
-export function buildCombatSpellCards(
-  entries: CharacterSpellEntry[],
-  castContext?: SpellCastContext,
-  sortOptions?: CombatSpellSortOptions,
-): Record<ActionTiming, CombatCard[]> {
-  const cards: Record<ActionTiming, CombatCard[]> = { action: [], bonus: [], reaction: [] };
-
-  for (const entry of entries) {
-    const spell = findSpellByKey(entry.spellKey);
-    if (!spell) continue;
-
-    const timing = entry.combatActionTiming ?? castingTimeToActionTiming(spell.castingTime);
-    if (!timing) continue;
-
-    const saveAbility = extractSpellSaveAbility(spell.desc);
-    const requiresSpellAttack = spellRequiresAttackRoll(spell.desc);
-    const saveDc = saveAbility ? resolveSpellSaveDc(entry, castContext) : undefined;
-    const spellAttackBonus = requiresSpellAttack
-      ? resolveSpellAttackBonus(entry, castContext)
+function spellRollMeta(
+  spell: SpellData,
+  entry: CharacterSpellEntry,
+  castContext: SpellCastContext | undefined,
+): Pick<SpellCombatMeta, "saveAbility" | "saveDc" | "spellAttackBonus" | "spellDamage"> {
+  const saveAbility = extractSpellSaveAbility(spell.desc);
+  const saveDc = saveAbility ? resolveSpellSaveDc(entry, castContext) : undefined;
+  const spellAttackBonus = spellRequiresAttackRoll(spell.desc)
+    ? resolveSpellAttackBonus(entry, castContext)
+    : undefined;
+  const characterLevel = castContext?.characterLevel;
+  const spellDamage =
+    spell.level === 0 && characterLevel != null
+      ? resolveCantripSpellDamage(spell.key, spell.desc, characterLevel)
       : undefined;
-    const spellDamage =
-      spell.level === 0 && castContext?.characterLevel != null
-        ? resolveCantripSpellDamage(spell.key, spell.desc, castContext.characterLevel)
-        : undefined;
-    cards[timing].push({
+  return {
+    ...(saveAbility ? { saveAbility, ...(saveDc == null ? {} : { saveDc }) } : {}),
+    ...(spellAttackBonus == null ? {} : { spellAttackBonus }),
+    ...(spellDamage ? { spellDamage } : {}),
+  };
+}
+
+function buildCombatSpellCard(
+  entry: CharacterSpellEntry,
+  castContext: SpellCastContext | undefined,
+): { timing: ActionTiming; card: CombatCard } | null {
+  const spell = findSpellByKey(entry.spellKey);
+  if (!spell) return null;
+  const timing = entry.combatActionTiming ?? castingTimeToActionTiming(spell.castingTime);
+  if (!timing) return null;
+  return {
+    timing,
+    card: {
       id: `spell-${entry.spellKey}`,
       kind: "spell",
       entityKey: entry.spellKey,
@@ -252,19 +260,25 @@ export function buildCombatSpellCards(
       spellMeta: {
         level: spell.level,
         school: spell.school,
-        range: resolveCombatSpellRange(
-          spell.range,
-          spell.desc,
-          castContext?.hasSpellSniper ?? false,
-        ),
+        range: resolveCombatSpellRange(spell.range, spell.desc, castContext?.hasSpellSniper ?? false),
         duration: spell.duration,
         components: abbreviateSpellComponents(spell.components),
         concentration: spell.concentration,
-        ...(saveAbility ? { saveAbility, ...(saveDc != null ? { saveDc } : {}) } : {}),
-        ...(spellAttackBonus != null ? { spellAttackBonus } : {}),
-        ...(spellDamage ? { spellDamage } : {}),
+        ...spellRollMeta(spell, entry, castContext),
       },
-    });
+    },
+  };
+}
+
+export function buildCombatSpellCards(
+  entries: CharacterSpellEntry[],
+  castContext?: SpellCastContext,
+  sortOptions?: CombatSpellSortOptions,
+): Record<ActionTiming, CombatCard[]> {
+  const cards: Record<ActionTiming, CombatCard[]> = { action: [], bonus: [], reaction: [] };
+  for (const entry of entries) {
+    const built = buildCombatSpellCard(entry, castContext);
+    if (built) cards[built.timing].push(built.card);
   }
 
   const compare = (left: CombatCard, right: CombatCard) => compareSpellCards(left, right, sortOptions);

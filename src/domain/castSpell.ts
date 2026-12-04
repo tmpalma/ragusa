@@ -366,82 +366,61 @@ function appendConcentrationOnSuccessfulCast(
   return [...actions, { type: "SET_CONCENTRATION_SPELL", spellKey }];
 }
 
-export function buildCastConfirmActions(options: {
+interface CastConfirmOptions {
   freeCastSourceId: string | null;
   castAsRitual: boolean;
   slotLevel: number;
   slotPool: CastSlotPool;
   input: CastSpellAvailabilityInput;
-}): CharacterAction[] {
-  const { spellKey } = options.input;
+}
 
+function freeCastSpendAction(source: SpellFreeCastSource): CharacterAction | null {
+  const value = source.remaining - 1;
+  if (source.kind === "feat" && source.featStorageKey) {
+    return { type: "SET_FEAT_SPELL_USES", featKey: source.featStorageKey, value };
+  }
+  if (source.kind === "species" && source.speciesFeatureKey) {
+    return { type: "SET_SPECIES_FEATURE_USES", featureKey: source.speciesFeatureKey, value };
+  }
+  if (source.kind === "equipment" && source.equipmentStorageKey) {
+    return { type: "SET_EQUIPMENT_REST_USES", storageKey: source.equipmentStorageKey, value };
+  }
+  if (source.kind === "class" && source.classFeatureKey) {
+    return { type: "SET_CLASS_FEATURE_USES", featureKey: source.classFeatureKey, value };
+  }
+  return null;
+}
+
+function findFreeCastSource(input: CastSpellAvailabilityInput, sourceId: string): SpellFreeCastSource | undefined {
+  return buildSpellFreeCastSources(input).find((entry) => entry.id === sourceId);
+}
+
+function slotSpendAction(options: CastConfirmOptions): CharacterAction | null {
+  const { input, slotLevel } = options;
+  const summary = castSlotLevelSummary(input, slotLevel);
+  if (options.slotPool === "pact" && summary.canPayWithPactSlot && input.pactMagic) {
+    const current = pactSlotRemainingCount(input.pactMagic, input.pactSlotRemaining);
+    return { type: "SET_PACT_SLOT_REMAINING", count: current - 1, slotLevel: input.pactMagic.slotLevel };
+  }
+  if (!summary.canPayWithSpellSlot) return null;
+  const current = spellSlotRemainingAtLevel(input.slotsByLevel, input.spellSlotRemaining, slotLevel);
+  return { type: "SET_SPELL_SLOT_REMAINING", spellLevel: slotLevel, value: current - 1 };
+}
+
+function paymentAction(options: CastConfirmOptions): CharacterAction | null {
+  if (!options.freeCastSourceId) return slotSpendAction(options);
+  const source = findFreeCastSource(options.input, options.freeCastSourceId);
+  if (!source || source.remaining <= 0) return null;
+  return freeCastSpendAction(source);
+}
+
+export function buildCastConfirmActions(options: CastConfirmOptions): CharacterAction[] {
+  const { spellKey } = options.input;
   if (options.castAsRitual && options.input.canCastAsRitual) {
     return appendConcentrationOnSuccessfulCast(spellKey, []);
   }
-
-  if (options.freeCastSourceId) {
-    const source = buildSpellFreeCastSources(options.input).find(
-      (entry) => entry.id === options.freeCastSourceId,
-    );
-    if (!source || source.remaining <= 0) return [];
-
-    if (source.kind === "feat" && source.featStorageKey) {
-      return appendConcentrationOnSuccessfulCast(spellKey, [
-        { type: "SET_FEAT_SPELL_USES", featKey: source.featStorageKey, value: source.remaining - 1 },
-      ]);
-    }
-    if (source.kind === "species" && source.speciesFeatureKey) {
-      return appendConcentrationOnSuccessfulCast(spellKey, [
-        {
-          type: "SET_SPECIES_FEATURE_USES",
-          featureKey: source.speciesFeatureKey,
-          value: source.remaining - 1,
-        },
-      ]);
-    }
-    if (source.kind === "equipment" && source.equipmentStorageKey) {
-      return appendConcentrationOnSuccessfulCast(spellKey, [
-        {
-          type: "SET_EQUIPMENT_REST_USES",
-          storageKey: source.equipmentStorageKey,
-          value: source.remaining - 1,
-        },
-      ]);
-    }
-    if (source.kind === "class" && source.classFeatureKey) {
-      return appendConcentrationOnSuccessfulCast(spellKey, [
-        {
-          type: "SET_CLASS_FEATURE_USES",
-          featureKey: source.classFeatureKey,
-          value: source.remaining - 1,
-        },
-      ]);
-    }
-    return [];
-  }
-
-  const summary = castSlotLevelSummary(options.input, options.slotLevel);
-  const usePact = options.slotPool === "pact" && summary.canPayWithPactSlot;
-  if (usePact && options.input.pactMagic) {
-    const current = pactSlotRemainingCount(options.input.pactMagic, options.input.pactSlotRemaining);
-    return appendConcentrationOnSuccessfulCast(spellKey, [
-      {
-        type: "SET_PACT_SLOT_REMAINING",
-        count: current - 1,
-        slotLevel: options.input.pactMagic.slotLevel,
-      },
-    ]);
-  }
-
-  if (!summary.canPayWithSpellSlot) return [];
-  const current = spellSlotRemainingAtLevel(
-    options.input.slotsByLevel,
-    options.input.spellSlotRemaining,
-    options.slotLevel,
-  );
-  return appendConcentrationOnSuccessfulCast(spellKey, [
-    { type: "SET_SPELL_SLOT_REMAINING", spellLevel: options.slotLevel, value: current - 1 },
-  ]);
+  const action = paymentAction(options);
+  return action ? appendConcentrationOnSuccessfulCast(spellKey, [action]) : [];
 }
 
 export function buildCastConfirmResult(options: {
@@ -468,66 +447,72 @@ export function buildCastConfirmResult(options: {
   };
 }
 
-export function applyCompanionSummonPaymentRefund(
-  character: {
-    spellSlotRemaining: Record<number, number>;
-    pactSlotRemaining: { count: number; slotLevel: number } | null;
-    featSpellUses: Record<string, number>;
-    speciesFeatureUses: Record<string, number>;
-    classFeatureUses: Record<string, number>;
-    equipmentRestUsesRemaining: Record<string, number>;
-  },
+interface RefundableCharacter {
+  spellSlotRemaining: Record<number, number>;
+  pactSlotRemaining: { count: number; slotLevel: number } | null;
+  featSpellUses: Record<string, number>;
+  speciesFeatureUses: Record<string, number>;
+  classFeatureUses: Record<string, number>;
+  equipmentRestUsesRemaining: Record<string, number>;
+}
+
+/** One use back, capped at max. `dropWhenFull` removes the key instead of storing max (unset means full). */
+function refundedUses<K extends string | number>(
+  record: Record<K, number>,
+  key: K,
+  current: number,
+  max: number,
+  dropWhenFull: boolean,
+): Record<K, number> {
+  const restored = Math.min(max, current + 1);
+  const next = { ...record };
+  if (dropWhenFull && restored >= max) delete next[key];
+  else next[key] = restored;
+  return next;
+}
+
+function refundFreeCastSource<T extends RefundableCharacter>(
+  character: T,
+  source: SpellFreeCastSource,
+  input: CastSpellAvailabilityInput,
+): T {
+  const { maxUses } = source;
+  if (source.kind === "feat" && source.featStorageKey) {
+    const current = input.featSpellUses[source.featStorageKey] ?? maxUses;
+    return { ...character, featSpellUses: refundedUses(character.featSpellUses, source.featStorageKey, current, maxUses, false) };
+  }
+  if (source.kind === "species" && source.speciesFeatureKey) {
+    const current = input.speciesFeatureUses[source.speciesFeatureKey] ?? maxUses;
+    return {
+      ...character,
+      speciesFeatureUses: refundedUses(character.speciesFeatureUses, source.speciesFeatureKey, current, maxUses, true),
+    };
+  }
+  if (source.kind === "equipment" && source.equipmentStorageKey) {
+    const key = source.equipmentStorageKey;
+    const current = input.equipmentRestUsesRemaining[key] ?? maxUses;
+    return {
+      ...character,
+      equipmentRestUsesRemaining: refundedUses(character.equipmentRestUsesRemaining, key, current, maxUses, false),
+    };
+  }
+  if (source.kind === "class" && source.classFeatureKey) {
+    const current = input.classFeatureUses[source.classFeatureKey] ?? maxUses;
+    return {
+      ...character,
+      classFeatureUses: refundedUses(character.classFeatureUses, source.classFeatureKey, current, maxUses, true),
+    };
+  }
+  return character;
+}
+
+function refundSlot<T extends RefundableCharacter>(
+  character: T,
   payment: CompanionSummonPayment,
   input: CastSpellAvailabilityInput,
-): typeof character {
-  if (payment.castAsRitual) return character;
-
-  if (payment.freeCastSourceId) {
-    const source = buildSpellFreeCastSources(input).find((entry) => entry.id === payment.freeCastSourceId);
-    if (!source) return character;
-
-    if (source.kind === "feat" && source.featStorageKey) {
-      const current = input.featSpellUses[source.featStorageKey] ?? source.maxUses;
-      return {
-        ...character,
-        featSpellUses: {
-          ...character.featSpellUses,
-          [source.featStorageKey]: Math.min(source.maxUses, current + 1),
-        },
-      };
-    }
-    if (source.kind === "species" && source.speciesFeatureKey) {
-      const current = input.speciesFeatureUses[source.speciesFeatureKey] ?? source.maxUses;
-      const restored = Math.min(source.maxUses, current + 1);
-      const speciesFeatureUses = { ...character.speciesFeatureUses };
-      if (restored >= source.maxUses) delete speciesFeatureUses[source.speciesFeatureKey];
-      else speciesFeatureUses[source.speciesFeatureKey] = restored;
-      return { ...character, speciesFeatureUses };
-    }
-    if (source.kind === "equipment" && source.equipmentStorageKey) {
-      const current = input.equipmentRestUsesRemaining[source.equipmentStorageKey] ?? source.maxUses;
-      return {
-        ...character,
-        equipmentRestUsesRemaining: {
-          ...character.equipmentRestUsesRemaining,
-          [source.equipmentStorageKey]: Math.min(source.maxUses, current + 1),
-        },
-      };
-    }
-    if (source.kind === "class" && source.classFeatureKey) {
-      const current = input.classFeatureUses[source.classFeatureKey] ?? source.maxUses;
-      const restored = Math.min(source.maxUses, current + 1);
-      const classFeatureUses = { ...character.classFeatureUses };
-      if (restored >= source.maxUses) delete classFeatureUses[source.classFeatureKey];
-      else classFeatureUses[source.classFeatureKey] = restored;
-      return { ...character, classFeatureUses };
-    }
-    return character;
-  }
-
+): T {
   const summary = castSlotLevelSummary(input, payment.slotLevel);
-  const usePact = payment.slotPool === "pact" && summary.canPayWithPactSlot;
-  if (usePact && input.pactMagic) {
+  if (payment.slotPool === "pact" && summary.canPayWithPactSlot && input.pactMagic) {
     const current = pactSlotRemainingCount(input.pactMagic, input.pactSlotRemaining);
     return {
       ...character,
@@ -537,18 +522,27 @@ export function applyCompanionSummonPaymentRefund(
       },
     };
   }
-
   const max = spellSlotMaxAtLevel(input.slotsByLevel, payment.slotLevel);
   const current = spellSlotRemainingAtLevel(
     input.slotsByLevel,
     input.spellSlotRemaining,
     payment.slotLevel,
   );
-  const spellSlotRemaining = { ...character.spellSlotRemaining };
-  const restored = Math.min(max, current + 1);
-  if (restored >= max) delete spellSlotRemaining[payment.slotLevel];
-  else spellSlotRemaining[payment.slotLevel] = restored;
-  return { ...character, spellSlotRemaining };
+  return {
+    ...character,
+    spellSlotRemaining: refundedUses(character.spellSlotRemaining, payment.slotLevel, current, max, true),
+  };
+}
+
+export function applyCompanionSummonPaymentRefund<T extends RefundableCharacter>(
+  character: T,
+  payment: CompanionSummonPayment,
+  input: CastSpellAvailabilityInput,
+): T {
+  if (payment.castAsRitual) return character;
+  if (!payment.freeCastSourceId) return refundSlot(character, payment, input);
+  const source = findFreeCastSource(input, payment.freeCastSourceId);
+  return source ? refundFreeCastSource(character, source, input) : character;
 }
 
 export function castSpellMinimumLevel(spellKey: string): number | null {

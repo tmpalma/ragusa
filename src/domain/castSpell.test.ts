@@ -3,6 +3,7 @@ import { CLASSES, findByKey } from "../data";
 import type { SpeciesData, SpeciesFeatureData } from "../data/types";
 import { EMPTY_FEAT_CHOICES } from "./featEffects";
 import {
+  applyCompanionSummonPaymentRefund,
   buildCastConfirmActions,
   buildCastSpellAvailabilityInputFromCharacter,
   buildSpellFreeCastSources,
@@ -328,5 +329,65 @@ describe("pact slot spend", () => {
     });
     const next = actions.reduce((state, action) => characterReducer(state, action), character);
     expect(next.pactSlotRemaining).toEqual({ count: 0, slotLevel: 1 });
+  });
+
+  describe("applyCompanionSummonPaymentRefund", () => {
+    const character = {
+      spellSlotRemaining: { 1: 0, 2: 0 } as Record<number, number>,
+      pactSlotRemaining: null,
+      featSpellUses: { "magic-initiate-wizard:burning-hands": 0 },
+      speciesFeatureUses: {},
+      classFeatureUses: {},
+      equipmentRestUsesRemaining: {},
+    };
+    const payment = { spellKey: "command", slotLevel: 1, freeCastSourceId: null, slotPool: "spell" as const };
+
+    it("returns the character untouched for ritual casts", () => {
+      const input = baseInput();
+      expect(applyCompanionSummonPaymentRefund(character, { ...payment, castAsRitual: true }, input)).toBe(character);
+    });
+
+    it("restores one spell slot and drops the key once the level is full again", () => {
+      const partial = applyCompanionSummonPaymentRefund(
+        character,
+        payment,
+        baseInput({ spellSlotRemaining: { 1: 0, 2: 0 } }),
+      );
+      expect(partial.spellSlotRemaining).toEqual({ 1: 1, 2: 0 });
+      const full = applyCompanionSummonPaymentRefund(
+        partial,
+        payment,
+        baseInput({ spellSlotRemaining: { 1: 1, 2: 0 } }),
+      );
+      expect(full.spellSlotRemaining).toEqual({ 2: 0 });
+    });
+
+    it("restores pact slots up to the pool size", () => {
+      const refunded = applyCompanionSummonPaymentRefund(
+        character,
+        { ...payment, slotPool: "pact", slotLevel: 2 },
+        baseInput({ slotsByLevel: {}, pactMagic: { count: 2, slotLevel: 2 }, pactSlotRemaining: { count: 1, slotLevel: 2 } }),
+      );
+      expect(refunded.pactSlotRemaining).toEqual({ count: 2, slotLevel: 2 });
+    });
+
+    it("restores a feat free cast and keeps the key at max", () => {
+      const choices = { ...EMPTY_FEAT_CHOICES, spellcastingAbility: "int" as const, spellPicks: ["burning-hands"] };
+      const input = baseInput({
+        spellKey: "burning-hands",
+        activeFeatKeys: ["magic-initiate-wizard"],
+        featChoicesFor: () => choices,
+        featSpellUses: { "magic-initiate-wizard:burning-hands": 0 },
+      });
+      const [source] = buildSpellFreeCastSources(input);
+      expect(source).toBeDefined();
+      const refunded = applyCompanionSummonPaymentRefund(
+        character,
+        { ...payment, spellKey: "burning-hands", freeCastSourceId: source.id },
+        input,
+      );
+      expect(refunded.featSpellUses).toEqual({ "magic-initiate-wizard:burning-hands": 1 });
+      expect(refunded.spellSlotRemaining).toBe(character.spellSlotRemaining);
+    });
   });
 });
