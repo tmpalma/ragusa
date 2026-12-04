@@ -45,10 +45,7 @@ import {
   buildClassFeatureUseTrackers,
   classFeatureSkillGrants,
   collectClassFeatureContributions,
-  effectiveSpellSlotCount,
   effectiveSpellSlotsByLevel,
-  fontOfMagicSlotCost,
-  FONT_OF_MAGIC_FEATURE_KEY,
   initialClassFeatureOptionPicks,
   initialClassFeatureSkillPicks,
   isFightingStyleFeatAllowedForClass,
@@ -97,9 +94,6 @@ import {
 import { abilityModifier } from "../domain/modifiers";
 import { clampPointBuyScores } from "../domain/pointBuy";
 import {
-  addCompactSpellPick,
-  addUncappedCompactSpellPick,
-  addUniqueCatalogSpellPick,
   allSpellbookKeys,
   cantripPickOptionsForClass,
   cantripPicksForClass,
@@ -109,11 +103,9 @@ import {
   filterOwnedSpellPickOptions,
   initialPactOfTheTomeSpellPicks,
   preparedSpellPickOptions,
-  removeCompactSpellPick,
   retainValidCompactSpellPicks,
   retainValidUncappedSpellPicks,
   spellbookListKeys,
-  classFeatureChoicesForClass,
   isMulticlassCharacter,
   multiclassCantripSlotTotal,
   spellbookPicksForClass,
@@ -122,11 +114,9 @@ import {
   subclassKeyForClass,
   spellPickLimitsForClass,
   subclassSpellbookPickOptions,
-  findSpellByKey,
-  spellDurationToRounds,
   type SpellbookKeyBuckets,
 } from "../domain/spellSelection";
-import { characterSpellcastingSlots, pactMagicPoolFromClassLevels } from "../domain/spellProgression";
+import { characterSpellcastingSlots } from "../domain/spellProgression";
 import { effectiveSpellListClassKey } from "../domain/spellcasting";
 import {
   clampTemporaryHitPointsRemaining,
@@ -242,6 +232,7 @@ import { reduceOriginFeatActions, reduceGrantedFeatActions } from "./reducers/fe
 import { reduceClassLevelActions } from "./reducers/classLevel";
 import { reduceEquipmentActions } from "./reducers/equipment";
 import { reduceVitalsActions } from "./reducers/vitals";
+import { reduceSpellActions } from "./reducers/spells";
 
 export interface Currency {
   pp: number;
@@ -1327,7 +1318,7 @@ function retainSubclassStateForLevel(
   };
 }
 
-function subclassSpellbookPickOptionsForState(state: Character, subclass: ReturnType<typeof findSubclass>): string[] {
+export function subclassSpellbookPickOptionsForState(state: Character, subclass: ReturnType<typeof findSubclass>): string[] {
   if (!subclass || !state.classKey) return [];
   const grants = subclassSpellbookPickGrants(subclass, state.level);
   if (grants.length === 0) return [];
@@ -1594,7 +1585,7 @@ function derivedConModifier(state: Character): number {
   return derivedAbilityModifiers(state).con;
 }
 
-function clampSpellSlotRemaining(value: number, max: number): number {
+export function clampSpellSlotRemaining(value: number, max: number): number {
   return Math.min(Math.max(value, 0), max);
 }
 
@@ -1622,7 +1613,7 @@ function withClampedSpellSlotRemaining(state: Character): Character {
   return { ...state, spellSlotRemaining: next };
 }
 
-function ownedSpellKeysForState(state: Character): Set<string> {
+export function ownedSpellKeysForState(state: Character): Set<string> {
   const classLevels = resolvedClassLevels(effectiveLevelPath(state));
   const speciesContributions = collectSpeciesFeatureContributions(
     findByKey(SPECIES, state.speciesKey),
@@ -1641,7 +1632,7 @@ function ownedSpellKeysForState(state: Character): Set<string> {
   });
 }
 
-function spellbookBuckets(state: Character): SpellbookKeyBuckets {
+export function spellbookBuckets(state: Character): SpellbookKeyBuckets {
   return {
     spellbookPicks: state.spellbookPicks,
     spellbookExtraPicks: state.spellbookExtraPicks,
@@ -1649,7 +1640,7 @@ function spellbookBuckets(state: Character): SpellbookKeyBuckets {
   };
 }
 
-function preparedSpellOptions(state: Character): string[] {
+export function preparedSpellOptions(state: Character): string[] {
   const owned = ownedSpellKeysForState(state);
   const classData = findByKey(CLASSES, state.classKey);
   if (classData?.spellProgression?.listMode === "spellbook") {
@@ -1663,7 +1654,7 @@ function preparedSpellOptions(state: Character): string[] {
   );
 }
 
-function spellPickLimits(state: Character) {
+export function spellPickLimits(state: Character) {
   const classLevels = resolvedClassLevels(effectiveLevelPath(state));
   if (isMulticlassCharacter(state)) {
     const limitsByClass = spellPickLimitsByClass(classLevels, multiclassSpellPickContext(state));
@@ -1698,7 +1689,7 @@ function multiclassSpellPickContext(state: Character) {
   };
 }
 
-function spellcastingSlotsMaxForState(state: Character): Record<number, number> {
+export function spellcastingSlotsMaxForState(state: Character): Record<number, number> {
   const classLevels = resolvedClassLevels(effectiveLevelPath(state));
   if (classLevels.length === 0) {
     const classData = findByKey(CLASSES, state.classKey);
@@ -1715,7 +1706,7 @@ function spellcastingSlotsMaxForState(state: Character): Record<number, number> 
   );
 }
 
-function preparedSpellOptionsForClass(state: Character, classKey: string, classLevel: number): string[] {
+export function preparedSpellOptionsForClass(state: Character, classKey: string, classLevel: number): string[] {
   const owned = ownedSpellKeysForState(state);
   const classData = findByKey(CLASSES, classKey);
   const subclassKey = subclassKeyForClass(state, classKey);
@@ -1737,7 +1728,7 @@ function wizardSpellbookSet(state: Character): Set<string> {
   return new Set(allSpellbookKeys(spellbookBuckets(state)));
 }
 
-function filterPreparedToSpellbook(state: Character, spellPicks: string[]): string[] {
+export function filterPreparedToSpellbook(state: Character, spellPicks: string[]): string[] {
   const classData = findByKey(CLASSES, state.classKey);
   if (classData?.spellProgression?.listMode !== "spellbook") return spellPicks;
   const bookSet = wizardSpellbookSet(state);
@@ -1848,7 +1839,7 @@ function retainMulticlassSpellPicks(state: Character): Pick<
   return { cantripPicksByClass, spellPicksByClass, spellbookPicksByClass };
 }
 
-function preparedConcentrationOptionsForState(state: Character): string[] {
+export function preparedConcentrationOptionsForState(state: Character): string[] {
   const classLevels = resolvedClassLevels(effectiveLevelPath(state));
   const speciesContributions = collectSpeciesFeatureContributions(
     findByKey(SPECIES, state.speciesKey),
@@ -2196,7 +2187,7 @@ export function clampClassFeatureUses(value: number, max: number): number {
   return Math.min(Math.max(value, 0), max);
 }
 
-function classFeatureUseTrackersForState(
+export function classFeatureUseTrackersForState(
   state: Character,
   surface?: "combat" | "spells",
 ) {
@@ -2212,7 +2203,7 @@ function classFeatureUseTrackersForState(
   );
 }
 
-function classFeaturePoolTrackersForState(state: Character) {
+export function classFeaturePoolTrackersForState(state: Character) {
   const classData = findByKey(CLASSES, state.classKey);
   if (!classData) return [];
   return buildClassFeaturePoolTrackers(
@@ -2480,423 +2471,10 @@ function reduceCharacter(state: Character, action: CharacterAction, tableRules: 
     reduceGrantedFeatActions(state, action, tableRules) ??
     reduceClassLevelActions(state, action, tableRules) ??
     reduceEquipmentActions(state, action, tableRules) ??
-    reduceVitalsActions(state, action, tableRules);
+    reduceVitalsActions(state, action, tableRules) ??
+    reduceSpellActions(state, action, tableRules);
   if (sliced) return sliced;
   switch (action.type) {
-    case "ADD_CANTRIP_PICK": {
-      if (isMulticlassCharacter(state)) return state;
-      const limits = spellPickLimits(state);
-      const classData = findByKey(CLASSES, state.classKey);
-      const subclass = findSubclass(state.classKey, state.subclassKey);
-      const listClassKey = effectiveSpellListClassKey(classData, subclass, state.level);
-      const list = classSpellListFor(state.classKey, listClassKey);
-      const allowed = filterOwnedSpellPickOptions(
-        list.cantrips,
-        ownedSpellKeysForState(state),
-        state.cantripPicks,
-      );
-      const cantripPicks = addCompactSpellPick(state.cantripPicks, action.spellKey, limits.cantripSlots, allowed);
-      if (!cantripPicks) return state;
-      return { ...state, cantripPicks };
-    }
-    case "REMOVE_CANTRIP_PICK": {
-      if (isMulticlassCharacter(state)) return state;
-      if (!state.cantripPicks.includes(action.spellKey)) return state;
-      return { ...state, cantripPicks: removeCompactSpellPick(state.cantripPicks, action.spellKey) };
-    }
-    case "ADD_SPELL_PICK": {
-      const limits = spellPickLimits(state);
-      const spellPicks = addCompactSpellPick(
-        state.spellPicks,
-        action.spellKey,
-        limits.spellSlots,
-        preparedSpellOptions(state),
-      );
-      if (!spellPicks) return state;
-      return { ...state, spellPicks };
-    }
-    case "REMOVE_SPELL_PICK": {
-      if (!state.spellPicks.includes(action.spellKey)) return state;
-      return { ...state, spellPicks: removeCompactSpellPick(state.spellPicks, action.spellKey) };
-    }
-    case "ADD_ALWAYS_PREPARED_SPELL_PICK": {
-      const alwaysPreparedSpellPicks = addUniqueCatalogSpellPick(
-        state.alwaysPreparedSpellPicks,
-        action.spellKey,
-      );
-      if (!alwaysPreparedSpellPicks) return state;
-      return { ...state, alwaysPreparedSpellPicks };
-    }
-    case "REMOVE_ALWAYS_PREPARED_SPELL_PICK": {
-      if (!state.alwaysPreparedSpellPicks.includes(action.spellKey)) return state;
-      return {
-        ...state,
-        alwaysPreparedSpellPicks: removeCompactSpellPick(state.alwaysPreparedSpellPicks, action.spellKey),
-      };
-    }
-    case "ADD_SPELLBOOK_PICK": {
-      const classData = findByKey(CLASSES, state.classKey);
-      const subclass = findSubclass(state.classKey, state.subclassKey);
-      const limits = spellPickLimits(state);
-      if (
-        state.spellbookExtraPicks.includes(action.spellKey) ||
-        state.subclassSpellbookPicks.includes(action.spellKey)
-      ) {
-        return state;
-      }
-      const allowed = filterOwnedSpellPickOptions(
-        spellbookListKeys(classData, state.level, subclass),
-        ownedSpellKeysForState(state),
-        [...state.spellbookPicks, ...state.spellbookExtraPicks, ...state.subclassSpellbookPicks],
-      );
-      const spellbookPicks = addCompactSpellPick(
-        state.spellbookPicks,
-        action.spellKey,
-        limits.spellbookSlots,
-        allowed,
-      );
-      if (!spellbookPicks) return state;
-      return { ...state, spellbookPicks };
-    }
-    case "REMOVE_SPELLBOOK_PICK": {
-      if (!state.spellbookPicks.includes(action.spellKey)) return state;
-      const spellbookPicks = removeCompactSpellPick(state.spellbookPicks, action.spellKey);
-      const spellPicks = filterPreparedToSpellbook({ ...state, spellbookPicks }, state.spellPicks);
-      return { ...state, spellbookPicks, spellPicks };
-    }
-    case "ADD_SPELLBOOK_EXTRA_PICK": {
-      const classData = findByKey(CLASSES, state.classKey);
-      const subclass = findSubclass(state.classKey, state.subclassKey);
-      const allowed = filterOwnedSpellPickOptions(
-        spellbookListKeys(classData, state.level, subclass),
-        ownedSpellKeysForState(state),
-        allSpellbookKeys(spellbookBuckets(state)),
-      );
-      const spellbookExtraPicks = addUncappedCompactSpellPick(
-        state.spellbookExtraPicks,
-        action.spellKey,
-        allowed,
-        spellbookBuckets(state),
-      );
-      if (!spellbookExtraPicks) return state;
-      return { ...state, spellbookExtraPicks };
-    }
-    case "REMOVE_SPELLBOOK_EXTRA_PICK": {
-      if (!state.spellbookExtraPicks.includes(action.spellKey)) return state;
-      const spellbookExtraPicks = removeCompactSpellPick(state.spellbookExtraPicks, action.spellKey);
-      const spellPicks = filterPreparedToSpellbook({ ...state, spellbookExtraPicks }, state.spellPicks);
-      return { ...state, spellbookExtraPicks, spellPicks };
-    }
-    case "ADD_SUBCLASS_SPELLBOOK_PICK": {
-      const subclass = findSubclass(state.classKey, state.subclassKey);
-      if (!subclass) return state;
-      const maxCount = subclassSpellbookPickCount(subclass, state.level);
-      const allowed = subclassSpellbookPickOptionsForState(state, subclass);
-      if (state.spellbookPicks.includes(action.spellKey) || state.spellbookExtraPicks.includes(action.spellKey)) {
-        return state;
-      }
-      const subclassSpellbookPicks = addCompactSpellPick(
-        state.subclassSpellbookPicks,
-        action.spellKey,
-        maxCount,
-        allowed,
-      );
-      if (!subclassSpellbookPicks) return state;
-      return { ...state, subclassSpellbookPicks };
-    }
-    case "REMOVE_SUBCLASS_SPELLBOOK_PICK": {
-      if (!state.subclassSpellbookPicks.includes(action.spellKey)) return state;
-      const subclassSpellbookPicks = removeCompactSpellPick(state.subclassSpellbookPicks, action.spellKey);
-      const spellPicks = filterPreparedToSpellbook({ ...state, subclassSpellbookPicks }, state.spellPicks);
-      return { ...state, subclassSpellbookPicks, spellPicks };
-    }
-    case "SET_CONCENTRATION_SPELL": {
-      if (action.spellKey === state.concentrationSpellKey) return state;
-      if (action.spellKey == null) {
-        if (state.concentrationSpellKey == null) return state;
-        return { ...state, concentrationSpellKey: null, concentrationRoundsRemaining: null };
-      }
-      if (!preparedConcentrationOptionsForState(state).includes(action.spellKey)) return state;
-      return {
-        ...state,
-        concentrationSpellKey: action.spellKey,
-        concentrationRoundsRemaining: null,
-      };
-    }
-    case "SET_CONCENTRATION_ROUNDS": {
-      const spellKey = state.concentrationSpellKey;
-      if (spellKey == null) return state;
-      const spell = findSpellByKey(spellKey);
-      if (!spell) return state;
-      const max = spellDurationToRounds(spell.duration);
-      if (max == null) return state;
-      const value = Math.max(0, Math.min(max, Math.round(action.value)));
-      if (value === max) {
-        if (state.concentrationRoundsRemaining == null) return state;
-        return { ...state, concentrationRoundsRemaining: null };
-      }
-      if (state.concentrationRoundsRemaining === value) return state;
-      return { ...state, concentrationRoundsRemaining: value };
-    }
-    case "SET_SPELL_SLOT_REMAINING": {
-      const spellLevel = action.spellLevel;
-      if (!Number.isInteger(spellLevel) || spellLevel < 1 || spellLevel > 9) return state;
-      const max = spellcastingSlotsMaxForState(state)[spellLevel] ?? 0;
-      if (max <= 0) return state;
-      const value = clampSpellSlotRemaining(Math.round(action.value), max);
-      if (value === max) {
-        if (!(spellLevel in state.spellSlotRemaining)) return state;
-        const { [spellLevel]: _removed, ...rest } = state.spellSlotRemaining;
-        return { ...state, spellSlotRemaining: rest };
-      }
-      if (state.spellSlotRemaining[spellLevel] === value) return state;
-      return { ...state, spellSlotRemaining: { ...state.spellSlotRemaining, [spellLevel]: value } };
-    }
-    case "SET_PACT_SLOT_REMAINING": {
-      const classLevels = resolvedClassLevels(effectiveLevelPath(state));
-      const pactMagic = pactMagicPoolFromClassLevels(classLevels, (classKey) => findByKey(CLASSES, classKey) ?? null);
-      if (!pactMagic || pactMagic.slotLevel !== action.slotLevel) return state;
-      const value = clampSpellSlotRemaining(Math.round(action.count), pactMagic.count);
-      if (value === pactMagic.count) {
-        if (state.pactSlotRemaining === null) return state;
-        return { ...state, pactSlotRemaining: null };
-      }
-      if (
-        state.pactSlotRemaining?.count === value &&
-        state.pactSlotRemaining?.slotLevel === action.slotLevel
-      ) {
-        return state;
-      }
-      return { ...state, pactSlotRemaining: { count: value, slotLevel: action.slotLevel } };
-    }
-    case "ADD_CLASS_SPELL_PICK": {
-      const classLevels = resolvedClassLevels(effectiveLevelPath(state));
-      const entry = classLevels.find((level) => level.classKey === action.classKey);
-      if (!entry) return state;
-      const classData = findByKey(CLASSES, action.classKey);
-      const subclassKey = subclassKeyForClass(state, action.classKey);
-      const subclass = findSubclass(action.classKey, subclassKey);
-      const limits = spellPickLimitsForClass(
-        classData,
-        derivedAbilityModifiers(state),
-        entry.classLevel,
-        classFeatureChoicesForClass(state, action.classKey),
-        subclass,
-      );
-      const current = spellPicksForClass(state, action.classKey);
-      const spellPicks = addCompactSpellPick(
-        current,
-        action.spellKey,
-        limits.spellSlots,
-        preparedSpellOptionsForClass(state, action.classKey, entry.classLevel),
-      );
-      if (!spellPicks) return state;
-      return {
-        ...state,
-        spellPicksByClass: { ...state.spellPicksByClass, [action.classKey]: spellPicks },
-      };
-    }
-    case "REMOVE_CLASS_SPELL_PICK": {
-      const current = spellPicksForClass(state, action.classKey);
-      if (!current.includes(action.spellKey)) return state;
-      const spellPicks = removeCompactSpellPick(current, action.spellKey);
-      return {
-        ...state,
-        spellPicksByClass: { ...state.spellPicksByClass, [action.classKey]: spellPicks },
-      };
-    }
-    case "ADD_CLASS_CANTRIP_PICK": {
-      const classLevels = resolvedClassLevels(effectiveLevelPath(state));
-      const entry = classLevels.find((level) => level.classKey === action.classKey);
-      if (!entry) return state;
-      const classData = findByKey(CLASSES, action.classKey);
-      const subclassKey = subclassKeyForClass(state, action.classKey);
-      const subclass = findSubclass(action.classKey, subclassKey);
-      const limits = spellPickLimitsForClass(
-        classData,
-        derivedAbilityModifiers(state),
-        entry.classLevel,
-        classFeatureChoicesForClass(state, action.classKey),
-        subclass,
-      );
-      const current = cantripPicksForClass(state, action.classKey);
-      const allowed = filterOwnedSpellPickOptions(
-        cantripPickOptionsForClass(action.classKey, entry.classLevel, state),
-        ownedSpellKeysForState(state),
-        current,
-      );
-      const cantripPicks = addCompactSpellPick(current, action.spellKey, limits.cantripSlots, allowed);
-      if (!cantripPicks) return state;
-      return {
-        ...state,
-        cantripPicksByClass: { ...state.cantripPicksByClass, [action.classKey]: cantripPicks },
-      };
-    }
-    case "REMOVE_CLASS_CANTRIP_PICK": {
-      const current = cantripPicksForClass(state, action.classKey);
-      if (!current.includes(action.spellKey)) return state;
-      const cantripPicks = removeCompactSpellPick(current, action.spellKey);
-      return {
-        ...state,
-        cantripPicksByClass: { ...state.cantripPicksByClass, [action.classKey]: cantripPicks },
-      };
-    }
-    case "ADD_CLASS_SPELLBOOK_PICK": {
-      const classLevels = resolvedClassLevels(effectiveLevelPath(state));
-      const entry = classLevels.find((level) => level.classKey === action.classKey);
-      if (!entry) return state;
-      const classData = findByKey(CLASSES, action.classKey);
-      const subclassKey = subclassKeyForClass(state, action.classKey);
-      const subclass = findSubclass(action.classKey, subclassKey);
-      const limits = spellPickLimitsForClass(
-        classData,
-        derivedAbilityModifiers(state),
-        entry.classLevel,
-        classFeatureChoicesForClass(state, action.classKey),
-        subclass,
-      );
-      const current = spellbookPicksForClass(state, action.classKey);
-      const allowed = filterOwnedSpellPickOptions(
-        spellbookListKeys(classData, entry.classLevel, subclass),
-        ownedSpellKeysForState(state),
-        current,
-      );
-      const spellbookPicks = addCompactSpellPick(current, action.spellKey, limits.spellbookSlots, allowed);
-      if (!spellbookPicks) return state;
-      return {
-        ...state,
-        spellbookPicksByClass: { ...state.spellbookPicksByClass, [action.classKey]: spellbookPicks },
-      };
-    }
-    case "REMOVE_CLASS_SPELLBOOK_PICK": {
-      const current = spellbookPicksForClass(state, action.classKey);
-      if (!current.includes(action.spellKey)) return state;
-      const spellbookPicks = removeCompactSpellPick(current, action.spellKey);
-      const spellPicks = removeCompactSpellPick(
-        spellPicksForClass(state, action.classKey),
-        action.spellKey,
-      );
-      return {
-        ...state,
-        spellbookPicksByClass: { ...state.spellbookPicksByClass, [action.classKey]: spellbookPicks },
-        spellPicksByClass: { ...state.spellPicksByClass, [action.classKey]: spellPicks },
-      };
-    }
-    case "CREATE_SPELL_SLOT_FROM_SORCERY": {
-      const classData = findByKey(CLASSES, state.classKey);
-      if (!classData || state.level < 2) return state;
-      const spellLevel = action.spellLevel;
-      if (!Number.isInteger(spellLevel) || spellLevel < 1 || spellLevel > 5) return state;
-      const costRow = fontOfMagicSlotCost(spellLevel);
-      if (!costRow || state.level < costRow.minSorcererLevel) return state;
-
-      const tracker = classFeatureUseTrackersForState(state, "spells").find(
-        (entry) => entry.featureKey === FONT_OF_MAGIC_FEATURE_KEY,
-      );
-      if (!tracker) return state;
-
-      const currentSp = state.classFeatureUses[FONT_OF_MAGIC_FEATURE_KEY] ?? tracker.maxUses;
-      if (currentSp < costRow.sorceryPointCost) return state;
-
-      const newSp = currentSp - costRow.sorceryPointCost;
-      const classFeatureUses = { ...state.classFeatureUses };
-      if (newSp === tracker.maxUses) {
-        delete classFeatureUses[FONT_OF_MAGIC_FEATURE_KEY];
-      } else {
-        classFeatureUses[FONT_OF_MAGIC_FEATURE_KEY] = newSp;
-      }
-
-      const createdSpellSlots = {
-        ...state.createdSpellSlots,
-        [spellLevel]: (state.createdSpellSlots[spellLevel] ?? 0) + 1,
-      };
-      const oldMax = effectiveSpellSlotCount(classData, state.level, spellLevel, state.createdSpellSlots);
-      const newMax = effectiveSpellSlotCount(classData, state.level, spellLevel, createdSpellSlots);
-      const oldRemaining = state.spellSlotRemaining[spellLevel] ?? oldMax;
-      const newRemaining = oldRemaining + 1;
-      const spellSlotRemaining = { ...state.spellSlotRemaining };
-      if (newRemaining >= newMax) {
-        delete spellSlotRemaining[spellLevel];
-      } else {
-        spellSlotRemaining[spellLevel] = newRemaining;
-      }
-
-      return { ...state, classFeatureUses, createdSpellSlots, spellSlotRemaining };
-    }
-    case "CONVERT_SPELL_SLOT_TO_SORCERY": {
-      const classData = findByKey(CLASSES, state.classKey);
-      if (!classData || state.level < 2) return state;
-      const spellLevel = action.spellLevel;
-      if (!Number.isInteger(spellLevel) || spellLevel < 1 || spellLevel > 9) return state;
-      const maxSlots = effectiveSpellSlotCount(classData, state.level, spellLevel, state.createdSpellSlots);
-      if (maxSlots <= 0) return state;
-
-      const tracker = classFeatureUseTrackersForState(state, "spells").find(
-        (entry) => entry.featureKey === FONT_OF_MAGIC_FEATURE_KEY,
-      );
-      if (!tracker) return state;
-
-      const currentSp = state.classFeatureUses[FONT_OF_MAGIC_FEATURE_KEY] ?? tracker.maxUses;
-      if (currentSp >= tracker.maxUses) return state;
-
-      const remaining = state.spellSlotRemaining[spellLevel] ?? maxSlots;
-      if (remaining <= 0) return state;
-
-      const newSp = Math.min(tracker.maxUses, currentSp + spellLevel);
-      const classFeatureUses = { ...state.classFeatureUses };
-      if (newSp === tracker.maxUses) {
-        delete classFeatureUses[FONT_OF_MAGIC_FEATURE_KEY];
-      } else {
-        classFeatureUses[FONT_OF_MAGIC_FEATURE_KEY] = newSp;
-      }
-
-      const newRemaining = remaining - 1;
-      const spellSlotRemaining = { ...state.spellSlotRemaining };
-      if (newRemaining >= maxSlots) {
-        delete spellSlotRemaining[spellLevel];
-      } else {
-        spellSlotRemaining[spellLevel] = newRemaining;
-      }
-
-      return { ...state, classFeatureUses, spellSlotRemaining };
-    }
-    case "SET_CLASS_FEATURE_USES": {
-      const classData = findByKey(CLASSES, state.classKey);
-      if (!classData) return state;
-      const trackers = classFeatureUseTrackersForState(state);
-      const tracker = trackers.find((entry) => entry.featureKey === action.featureKey);
-      if (!tracker) return state;
-      const value = clampClassFeatureUses(Math.round(action.value), tracker.maxUses);
-      if (value === tracker.maxUses) {
-        if (!(action.featureKey in state.classFeatureUses)) return state;
-        const { [action.featureKey]: _removed, ...rest } = state.classFeatureUses;
-        return { ...state, classFeatureUses: rest };
-      }
-      if (state.classFeatureUses[action.featureKey] === value) return state;
-      return {
-        ...state,
-        classFeatureUses: { ...state.classFeatureUses, [action.featureKey]: value },
-      };
-    }
-    case "SET_CLASS_FEATURE_POOL_REMAINING": {
-      const trackers = classFeaturePoolTrackersForState(state);
-      const tracker = trackers.find((entry) => entry.featureKey === action.featureKey);
-      if (!tracker) return state;
-      const value = clampClassFeatureUses(Math.round(action.value), tracker.maxHp);
-      if (value === 0) {
-        if (!(action.featureKey in state.classFeaturePoolRemaining)) return state;
-        const { [action.featureKey]: _removed, ...rest } = state.classFeaturePoolRemaining;
-        return { ...state, classFeaturePoolRemaining: rest };
-      }
-      if (state.classFeaturePoolRemaining[action.featureKey] === value) return state;
-      return {
-        ...state,
-        classFeaturePoolRemaining: {
-          ...state.classFeaturePoolRemaining,
-          [action.featureKey]: value,
-        },
-      };
-    }
     case "ADD_WILD_SHAPE_KNOWN_FORM": {
       if (state.classKey !== "druid" || state.level < 2) return state;
       if (state.wildShapeKnownForms.length >= WILD_SHAPE_KNOWN_FORM_COUNT) return state;
