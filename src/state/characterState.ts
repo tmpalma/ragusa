@@ -2,7 +2,6 @@ import { CLASSES, findByKey, SPECIES, SUBCLASSES, AMMUNITION_STATS, ARMOR, WEAPO
 import type { ToolId } from "../data/toolStats";
 import type { AbilityId, ClassFeatureSpellPickSet, ItemCost, LanguageId, SkillId } from "../data/types";
 import {
-  applyFeatProficiencyPick,
   derivedAbilityScores,
   EMPTY_FEAT_CHOICES,
   allFeatProficiencyPicksForCharacter,
@@ -13,19 +12,13 @@ import {
   availableFeatSpellOptions,
   buildFeatSpellUseTrackers,
   buildFeatUseTrackers,
-  featAbilityIncreaseEffect,
   featChoicesForKey,
   featGrantSpellPickContext,
-  featGrantSpellsEffect,
   featGrantedSpellKeysFromChoices,
-  featNeedsWeaponMasteryPick,
-  featDamageTypeOptions,
-  isValidFeatDamageTypePick,
   HUMAN_VERSATILE_FEAT_KEY,
   initialFeatChoicesForFeat,
   padFeatChoicesForFeat,
   collectFeatContributions,
-  validateAbilityIncreases,
   type FeatChoices,
   type FeatProficiencyPick,
 } from "../domain/featEffects";
@@ -76,7 +69,6 @@ import {
   weaponMasteryPicksForClass,
   selectedClassFeatureOptionPicks,
   effectiveWeaponProficiencyGrants,
-  isValidFeatWeaponMasteryPick,
 } from "../domain/classFeatures";
 import {
   buildSpeciesFeatureUseTrackers,
@@ -124,7 +116,6 @@ import {
   addUncappedCompactSpellPick,
   addUniqueCatalogSpellPick,
   allSpellbookKeys,
-  applySpellPick,
   cantripPickOptionsForClass,
   cantripPicksForClass,
   classSpellListFor,
@@ -309,6 +300,7 @@ import type { CurrencyDenomination } from "../data/types";
 import { reduceLifecycleActions } from "./reducers/lifecycle";
 import { reduceSpeciesActions } from "./reducers/species";
 import { reduceBackgroundActions } from "./reducers/background";
+import { reduceOriginFeatActions, reduceGrantedFeatActions } from "./reducers/feats";
 
 export interface Currency {
   pp: number;
@@ -972,7 +964,7 @@ function takenSkillsForSpeciesRetain(state: Character): SkillId[] {
   return otherProficientSkillIds(state, { speciesPicks: true });
 }
 
-function takenSkillsForFeatProficiencyPicks(
+export function takenSkillsForFeatProficiencyPicks(
   state: Character,
   proficiencyPicks: readonly (FeatProficiencyPick | null)[],
   slotIndex: number,
@@ -986,7 +978,7 @@ function takenSkillsForFeatProficiencyPicks(
   return taken;
 }
 
-function takenToolsForFeatProficiencyPicks(
+export function takenToolsForFeatProficiencyPicks(
   proficiencyPicks: readonly (FeatProficiencyPick | null)[],
   slotIndex: number,
 ): ToolId[] {
@@ -997,7 +989,7 @@ function takenToolsForFeatProficiencyPicks(
   return taken;
 }
 
-function featProficiencyOptionContext(state: Character, featKey: string): FeatProficiencyOptionContext {
+export function featProficiencyOptionContext(state: Character, featKey: string): FeatProficiencyOptionContext {
   const proficientSkills = (Object.entries(state.skills) as [SkillId, "none" | "proficient" | "expert"][])
     .filter(([, skillState]) => skillState === "proficient" || skillState === "expert")
     .map(([skillId]) => skillId);
@@ -1432,7 +1424,7 @@ function featChoicesResolver(state: Character): (featKey: string, slotIndex?: nu
   };
 }
 
-function maxFeatUsesForStorageKey(state: Character, storageKey: string): number | null {
+export function maxFeatUsesForStorageKey(state: Character, storageKey: string): number | null {
   const spellTrackers = buildFeatSpellUseTrackers({
     activeFeatKeys: activeFeatKeys(state),
     featChoicesFor: featChoicesResolver(state),
@@ -1467,33 +1459,32 @@ function pruneFeatSpellUses(state: Character): Record<string, number> {
     ...armoryChargeStorageKeys(state.weapons, state.armor),
   ]);
 
+  const spellStorageKeys = new Set(spellTrackers.map((tracker) => tracker.storageKey));
   const next: Record<string, number> = {};
-  let changed = false;
-
   for (const key of validKeys) {
-    if (key in state.featSpellUses) {
-      next[key] = state.featSpellUses[key];
-      continue;
-    }
-    const legacyFeatKey = key.includes(":") ? key.split(":")[0] : null;
-    if (legacyFeatKey && legacyFeatKey in state.featSpellUses && spellTrackers.some((t) => t.storageKey === key)) {
-      next[key] = state.featSpellUses[legacyFeatKey];
-      changed = true;
-    }
+    const value = storedFeatUse(state.featSpellUses, key, spellStorageKeys);
+    if (value !== undefined) next[key] = value;
   }
+  return sameUseRecords(next, state.featSpellUses) ? state.featSpellUses : next;
+}
 
-  if (Object.keys(next).length !== Object.keys(state.featSpellUses).length) {
-    changed = true;
-  } else {
-    for (const [key, value] of Object.entries(state.featSpellUses)) {
-      if (!(key in next) || next[key] !== value) {
-        changed = true;
-        break;
-      }
-    }
-  }
+/** Stored uses for `key`, falling back to a legacy `featKey`-only entry for feat spell trackers. */
+function storedFeatUse(
+  uses: Record<string, number>,
+  key: string,
+  spellStorageKeys: Set<string>,
+): number | undefined {
+  if (key in uses) return uses[key];
+  const legacyFeatKey = key.includes(":") ? key.split(":")[0] : null;
+  if (legacyFeatKey && legacyFeatKey in uses && spellStorageKeys.has(key)) return uses[legacyFeatKey];
+  return undefined;
+}
 
-  return changed ? next : state.featSpellUses;
+function sameUseRecords(left: Record<string, number>, right: Record<string, number>): boolean {
+  const rightKeys = Object.keys(right);
+  return (
+    Object.keys(left).length === rightKeys.length && rightKeys.every((key) => key in left && left[key] === right[key])
+  );
 }
 
 export function withValidLanguagePicks(state: Character): Character {
@@ -1501,7 +1492,7 @@ export function withValidLanguagePicks(state: Character): Character {
   return languagePicks === state.languagePicks ? state : { ...state, languagePicks };
 }
 
-function withPrunedFeatSpellUses(state: Character): Character {
+export function withPrunedFeatSpellUses(state: Character): Character {
   const featSpellUses = pruneFeatSpellUses(state);
   const next = featSpellUses === state.featSpellUses ? state : { ...state, featSpellUses };
   return withValidLanguagePicks(next);
@@ -1512,7 +1503,7 @@ function featChoicesForSpellPickSource(state: Character, featKey: string, source
   return padFeatChoicesForFeat(choices, featKey, proficiencyBonusForLevel(state.level));
 }
 
-function allowedFeatCantripOptions(
+export function allowedFeatCantripOptions(
   state: Character,
   featKey: string,
   index: number,
@@ -1528,7 +1519,7 @@ function allowedFeatCantripOptions(
   return availableFeatSpellOptions(list, choices.cantripPicks, index, takenFromOtherFeats, ownedSpellKeysForState(state));
 }
 
-function allowedFeatLevel1Options(
+export function allowedFeatLevel1Options(
   state: Character,
   featKey: string,
   index: number,
@@ -1544,7 +1535,7 @@ function allowedFeatLevel1Options(
   return availableFeatSpellOptions(list, choices.spellPicks, index, takenFromOtherFeats, ownedSpellKeysForState(state));
 }
 
-function featWeaponProficiencyGrants(state: Character) {
+export function featWeaponProficiencyGrants(state: Character) {
   const classData = findByKey(CLASSES, state.classKey);
   const grants = effectiveWeaponProficiencyGrants(
     classData,
@@ -1634,7 +1625,7 @@ export function humanVersatileFeatState(
   };
 }
 
-function abilityScoresBeforeFeats(state: Character): Record<AbilityId, number> {
+export function abilityScoresBeforeFeats(state: Character): Record<AbilityId, number> {
   return abilityScoresAfterIncreases(state.abilityScores, state.abilityScoreIncreases);
 }
 
@@ -2543,210 +2534,11 @@ function reduceCharacter(state: Character, action: CharacterAction, tableRules: 
   const sliced =
     reduceLifecycleActions(state, action, tableRules) ??
     reduceSpeciesActions(state, action, tableRules) ??
-    reduceBackgroundActions(state, action, tableRules);
+    reduceBackgroundActions(state, action, tableRules) ??
+    reduceOriginFeatActions(state, action, tableRules) ??
+    reduceGrantedFeatActions(state, action, tableRules);
   if (sliced) return sliced;
   switch (action.type) {
-    case "SET_FEAT": {
-      if (state.featKey === action.key && state.featTouched) return state;
-      const featChoices = initialFeatChoicesForFeat(action.key, proficiencyBonusForLevel(state.level));
-      const next = withUpdatedSkills(state, { featChoices }, { extra: { featKey: action.key, featTouched: true, featChoices } });
-      return withPrunedFeatSpellUses(next);
-    }
-    case "SET_EXTRA_FEAT": {
-      if (humanVersatileFeatCount(state.speciesKey, state.level) === 0) return state;
-      const extraFeats = action.key ? [action.key] : [];
-      const extraFeatChoices = action.key ? [initialFeatChoicesForFeat(action.key, proficiencyBonusForLevel(state.level))] : [];
-      if (
-        state.extraFeats.length === extraFeats.length &&
-        state.extraFeats.every((key, index) => key === extraFeats[index])
-      ) {
-        return state;
-      }
-      const next = withUpdatedSkills(state, {}, { extra: { extraFeats, extraFeatChoices } });
-      return withPrunedFeatSpellUses(next);
-    }
-    case "SET_EXTRA_FEAT_PROFICIENCY_PICK": {
-      if (action.featIndex < 0 || action.featIndex >= state.extraFeats.length) return state;
-      const currentChoices = state.extraFeatChoices[action.featIndex] ?? EMPTY_FEAT_CHOICES;
-      const featKey = state.extraFeats[action.featIndex];
-      const proficiencyPicks = applyFeatProficiencyPick(
-        currentChoices.proficiencyPicks,
-        action.pickIndex,
-        action.pick,
-        takenSkillsForFeatProficiencyPicks(state, currentChoices.proficiencyPicks, action.pickIndex),
-        takenToolsForFeatProficiencyPicks(currentChoices.proficiencyPicks, action.pickIndex),
-        featProficiencyOptionContext(state, featKey),
-      );
-      if (!proficiencyPicks) return state;
-      const extraFeatChoices = [...state.extraFeatChoices];
-      extraFeatChoices[action.featIndex] = { ...currentChoices, proficiencyPicks };
-      return withUpdatedSkills(state, {}, { extra: { extraFeatChoices } });
-    }
-    case "SET_EXTRA_FEAT_ABILITY_INCREASES": {
-      if (action.featIndex < 0 || action.featIndex >= state.extraFeats.length) return state;
-      const featKey = state.extraFeats[action.featIndex];
-      const effect = featAbilityIncreaseEffect(featKey);
-      if (!effect) return state;
-      const abilityIncreases = validateAbilityIncreases(
-        effect,
-        abilityScoresBeforeFeats(state),
-        action.abilityIncreases,
-      );
-      if (!abilityIncreases) return state;
-      const extraFeatChoices = [...state.extraFeatChoices];
-      const currentChoices = extraFeatChoices[action.featIndex] ?? EMPTY_FEAT_CHOICES;
-      extraFeatChoices[action.featIndex] = { ...currentChoices, abilityIncreases };
-      return { ...state, extraFeatChoices };
-    }
-    case "SET_FEAT_PROFICIENCY_PICK": {
-      const featKey = state.featKey ?? "";
-      const proficiencyPicks = applyFeatProficiencyPick(
-        state.featChoices.proficiencyPicks,
-        action.index,
-        action.pick,
-        takenSkillsForFeatProficiencyPicks(state, state.featChoices.proficiencyPicks, action.index),
-        takenToolsForFeatProficiencyPicks(state.featChoices.proficiencyPicks, action.index),
-        state.featKey ? featProficiencyOptionContext(state, featKey) : {},
-      );
-      if (!proficiencyPicks) return state;
-      const featChoices = { ...state.featChoices, proficiencyPicks };
-      return withUpdatedSkills(state, { featChoices });
-    }
-    case "SET_FEAT_ABILITY_INCREASES": {
-      const effect = featAbilityIncreaseEffect(state.featKey);
-      if (!effect) return state;
-      const abilityIncreases = validateAbilityIncreases(
-        effect,
-        abilityScoresBeforeFeats(state),
-        action.abilityIncreases,
-      );
-      if (!abilityIncreases) return state;
-      return { ...state, featChoices: { ...state.featChoices, abilityIncreases } };
-    }
-    case "SET_FEAT_SPELLCASTING_ABILITY": {
-      if (!state.featKey || !featGrantSpellsEffect(state.featKey)) return state;
-      const allowed: AbilityId[] = ["int", "wis", "cha"];
-      if (action.ability != null && !allowed.includes(action.ability)) return state;
-      if (state.featChoices.spellcastingAbility === action.ability) return state;
-      return { ...state, featChoices: { ...state.featChoices, spellcastingAbility: action.ability } };
-    }
-    case "SET_FEAT_CANTRIP_PICK": {
-      if (!state.featKey) return state;
-      const paddedChoices = padFeatChoicesForFeat(state.featChoices, state.featKey, proficiencyBonusForLevel(state.level));
-      const allowed = allowedFeatCantripOptions(state, state.featKey, action.index, { kind: "origin" });
-      const cantripPicks = applySpellPick(paddedChoices.cantripPicks, action.index, action.spellKey, allowed);
-      if (!cantripPicks) return state;
-      const next = { ...state, featChoices: { ...paddedChoices, cantripPicks } };
-      return withPrunedFeatSpellUses(next);
-    }
-    case "SET_FEAT_SPELL_PICK": {
-      if (!state.featKey) return state;
-      const paddedChoices = padFeatChoicesForFeat(state.featChoices, state.featKey, proficiencyBonusForLevel(state.level));
-      const allowed = allowedFeatLevel1Options(state, state.featKey, action.index, { kind: "origin" });
-      const spellPicks = applySpellPick(paddedChoices.spellPicks, action.index, action.spellKey, allowed);
-      if (!spellPicks) return state;
-      const next = { ...state, featChoices: { ...paddedChoices, spellPicks } };
-      return withPrunedFeatSpellUses(next);
-    }
-    case "SET_FEAT_DAMAGE_TYPE": {
-      if (!state.featKey || featDamageTypeOptions(state.featKey).length === 0) return state;
-      if (!isValidFeatDamageTypePick(state.featKey, action.damageType)) return state;
-      if (state.featChoices.damageTypePick === action.damageType) return state;
-      return { ...state, featChoices: { ...state.featChoices, damageTypePick: action.damageType } };
-    }
-    case "SET_FEAT_WEAPON_MASTERY_PICK": {
-      if (!state.featKey || !featNeedsWeaponMasteryPick(state.featKey)) return state;
-      const classData = findByKey(CLASSES, state.classKey);
-      if (!isValidFeatWeaponMasteryPick(action.weaponKey, classData, featWeaponProficiencyGrants(state))) return state;
-      if (state.featChoices.weaponMasteryPick === action.weaponKey) return state;
-      return { ...state, featChoices: { ...state.featChoices, weaponMasteryPick: action.weaponKey } };
-    }
-    case "SET_EXTRA_FEAT_SPELLCASTING_ABILITY": {
-      if (action.featIndex < 0 || action.featIndex >= state.extraFeats.length) return state;
-      const featKey = state.extraFeats[action.featIndex];
-      if (!featGrantSpellsEffect(featKey)) return state;
-      const allowed: AbilityId[] = ["int", "wis", "cha"];
-      if (action.ability != null && !allowed.includes(action.ability)) return state;
-      const currentChoices = state.extraFeatChoices[action.featIndex] ?? EMPTY_FEAT_CHOICES;
-      if (currentChoices.spellcastingAbility === action.ability) return state;
-      const extraFeatChoices = [...state.extraFeatChoices];
-      extraFeatChoices[action.featIndex] = { ...currentChoices, spellcastingAbility: action.ability };
-      return { ...state, extraFeatChoices };
-    }
-    case "SET_EXTRA_FEAT_CANTRIP_PICK": {
-      if (action.featIndex < 0 || action.featIndex >= state.extraFeats.length) return state;
-      const featKey = state.extraFeats[action.featIndex];
-      const currentChoices = padFeatChoicesForFeat(
-        state.extraFeatChoices[action.featIndex] ?? EMPTY_FEAT_CHOICES,
-        featKey,
-        proficiencyBonusForLevel(state.level),
-      );
-      const allowed = allowedFeatCantripOptions(state, featKey, action.pickIndex, {
-        kind: "versatile",
-        index: action.featIndex,
-      });
-      const cantripPicks = applySpellPick(currentChoices.cantripPicks, action.pickIndex, action.spellKey, allowed);
-      if (!cantripPicks) return state;
-      const extraFeatChoices = [...state.extraFeatChoices];
-      extraFeatChoices[action.featIndex] = { ...currentChoices, cantripPicks };
-      const next = { ...state, extraFeatChoices };
-      return withPrunedFeatSpellUses(next);
-    }
-    case "SET_EXTRA_FEAT_SPELL_PICK": {
-      if (action.featIndex < 0 || action.featIndex >= state.extraFeats.length) return state;
-      const featKey = state.extraFeats[action.featIndex];
-      const currentChoices = padFeatChoicesForFeat(
-        state.extraFeatChoices[action.featIndex] ?? EMPTY_FEAT_CHOICES,
-        featKey,
-        proficiencyBonusForLevel(state.level),
-      );
-      const allowed = allowedFeatLevel1Options(state, featKey, action.pickIndex, {
-        kind: "versatile",
-        index: action.featIndex,
-      });
-      const spellPicks = applySpellPick(currentChoices.spellPicks, action.pickIndex, action.spellKey, allowed);
-      if (!spellPicks) return state;
-      const extraFeatChoices = [...state.extraFeatChoices];
-      extraFeatChoices[action.featIndex] = { ...currentChoices, spellPicks };
-      const next = { ...state, extraFeatChoices };
-      return withPrunedFeatSpellUses(next);
-    }
-    case "SET_EXTRA_FEAT_DAMAGE_TYPE": {
-      if (action.featIndex < 0 || action.featIndex >= state.extraFeats.length) return state;
-      const featKey = state.extraFeats[action.featIndex];
-      if (featDamageTypeOptions(featKey).length === 0) return state;
-      if (!isValidFeatDamageTypePick(featKey, action.damageType)) return state;
-      const currentChoices = state.extraFeatChoices[action.featIndex] ?? EMPTY_FEAT_CHOICES;
-      if (currentChoices.damageTypePick === action.damageType) return state;
-      const extraFeatChoices = [...state.extraFeatChoices];
-      extraFeatChoices[action.featIndex] = { ...currentChoices, damageTypePick: action.damageType };
-      return { ...state, extraFeatChoices };
-    }
-    case "SET_EXTRA_FEAT_WEAPON_MASTERY_PICK": {
-      if (action.featIndex < 0 || action.featIndex >= state.extraFeats.length) return state;
-      const featKey = state.extraFeats[action.featIndex];
-      if (!featNeedsWeaponMasteryPick(featKey)) return state;
-      const classData = findByKey(CLASSES, state.classKey);
-      if (!isValidFeatWeaponMasteryPick(action.weaponKey, classData, featWeaponProficiencyGrants(state))) return state;
-      const currentChoices = state.extraFeatChoices[action.featIndex] ?? EMPTY_FEAT_CHOICES;
-      if (currentChoices.weaponMasteryPick === action.weaponKey) return state;
-      const extraFeatChoices = [...state.extraFeatChoices];
-      extraFeatChoices[action.featIndex] = { ...currentChoices, weaponMasteryPick: action.weaponKey };
-      return { ...state, extraFeatChoices };
-    }
-    case "SET_FEAT_SPELL_USES": {
-      const storageKey = action.featKey;
-      const maxUses = maxFeatUsesForStorageKey(state, storageKey);
-      if (maxUses == null) return state;
-      const value = clampClassFeatureUses(Math.round(action.value), maxUses);
-      if (value === maxUses) {
-        if (!(storageKey in state.featSpellUses)) return state;
-        const { [storageKey]: _removed, ...rest } = state.featSpellUses;
-        return { ...state, featSpellUses: rest };
-      }
-      if (state.featSpellUses[storageKey] === value) return state;
-      return { ...state, featSpellUses: { ...state.featSpellUses, [storageKey]: value } };
-    }
     case "SET_MAGIC_ITEM_CHARGE_REMAINING": {
       const max = magicItemChargeMax(action.itemKey);
       if (max == null) return state;
@@ -2787,180 +2579,6 @@ function reduceCharacter(state: Character, action: CharacterAction, tableRules: 
           [action.storageKey]: value,
         },
       };
-    }
-    case "SET_FIGHTING_STYLE_FEAT": {
-      if (!collectClassFeatureContributions(state.classKey, state.level).hasFightingStyleFeature) return state;
-      if (action.key === state.fightingStyleFeatKey) return state;
-      if (action.key != null && !isFightingStyleFeatAllowedForClass(state.classKey, action.key)) return state;
-      const fightingStyleFeatChoices = initialFeatChoicesForFeat(action.key, proficiencyBonusForLevel(state.level));
-      return withPrunedFeatSpellUses({ ...state, fightingStyleFeatKey: action.key, fightingStyleFeatChoices });
-    }
-    case "SET_FIGHTING_STYLE_FEAT_SPELLCASTING_ABILITY": {
-      if (!state.fightingStyleFeatKey) return state;
-      if (state.fightingStyleFeatChoices.spellcastingAbility === action.ability) return state;
-      return {
-        ...state,
-        fightingStyleFeatChoices: { ...state.fightingStyleFeatChoices, spellcastingAbility: action.ability },
-      };
-    }
-    case "SET_FIGHTING_STYLE_FEAT_CANTRIP_PICK": {
-      if (!state.fightingStyleFeatKey) return state;
-      const allowed = allowedFeatCantripOptions(state, state.fightingStyleFeatKey, action.index);
-      const cantripPicks = applySpellPick(state.fightingStyleFeatChoices.cantripPicks, action.index, action.spellKey, allowed);
-      if (!cantripPicks) return state;
-      const next = { ...state, fightingStyleFeatChoices: { ...state.fightingStyleFeatChoices, cantripPicks } };
-      return withPrunedFeatSpellUses(next);
-    }
-    case "SET_FIGHTING_STYLE_FEAT_DAMAGE_TYPE": {
-      if (!state.fightingStyleFeatKey || featDamageTypeOptions(state.fightingStyleFeatKey).length === 0) return state;
-      if (!isValidFeatDamageTypePick(state.fightingStyleFeatKey, action.damageType)) return state;
-      if (state.fightingStyleFeatChoices.damageTypePick === action.damageType) return state;
-      return {
-        ...state,
-        fightingStyleFeatChoices: { ...state.fightingStyleFeatChoices, damageTypePick: action.damageType },
-      };
-    }
-    case "SET_FIGHTING_STYLE_FEAT_WEAPON_MASTERY_PICK": {
-      if (!state.fightingStyleFeatKey || !featNeedsWeaponMasteryPick(state.fightingStyleFeatKey)) return state;
-      const classData = findByKey(CLASSES, state.classKey);
-      if (!isValidFeatWeaponMasteryPick(action.weaponKey, classData, featWeaponProficiencyGrants(state))) return state;
-      if (state.fightingStyleFeatChoices.weaponMasteryPick === action.weaponKey) return state;
-      return {
-        ...state,
-        fightingStyleFeatChoices: { ...state.fightingStyleFeatChoices, weaponMasteryPick: action.weaponKey },
-      };
-    }
-    case "SET_CLASS_GRANTED_FEAT": {
-      const classData = findByKey(CLASSES, state.classKey);
-      if (!classFeatGrantLevels(classData, state.level).includes(action.level)) return state;
-      if (action.key === state.classGrantedFeats[action.level]) return state;
-      const classGrantedFeats = { ...state.classGrantedFeats };
-      const classGrantedFeatChoices = { ...state.classGrantedFeatChoices };
-      if (action.key) {
-        classGrantedFeats[action.level] = action.key;
-        classGrantedFeatChoices[action.level] = initialFeatChoicesForFeat(action.key, proficiencyBonusForLevel(state.level));
-      } else {
-        delete classGrantedFeats[action.level];
-        delete classGrantedFeatChoices[action.level];
-      }
-      const next = withUpdatedSkills(state, {}, { extra: { classGrantedFeats, classGrantedFeatChoices } });
-      return withPrunedFeatSpellUses(next);
-    }
-    case "SET_CLASS_GRANTED_FEAT_PROFICIENCY_PICK": {
-      const featKey = state.classGrantedFeats[action.level];
-      if (!featKey) return state;
-      const currentChoices = state.classGrantedFeatChoices[action.level] ?? EMPTY_FEAT_CHOICES;
-      const proficiencyPicks = applyFeatProficiencyPick(
-        currentChoices.proficiencyPicks,
-        action.pickIndex,
-        action.pick,
-        takenSkillsForFeatProficiencyPicks(state, currentChoices.proficiencyPicks, action.pickIndex),
-        takenToolsForFeatProficiencyPicks(currentChoices.proficiencyPicks, action.pickIndex),
-        featProficiencyOptionContext(state, featKey),
-      );
-      if (!proficiencyPicks) return state;
-      const classGrantedFeatChoices = {
-        ...state.classGrantedFeatChoices,
-        [action.level]: { ...currentChoices, proficiencyPicks },
-      };
-      return withUpdatedSkills(state, {}, { extra: { classGrantedFeatChoices } });
-    }
-    case "SET_CLASS_GRANTED_FEAT_ABILITY_INCREASES": {
-      const featKey = state.classGrantedFeats[action.level];
-      const effect = featAbilityIncreaseEffect(featKey);
-      if (!effect) return state;
-      const abilityIncreases = validateAbilityIncreases(
-        effect,
-        abilityScoresBeforeFeats(state),
-        action.abilityIncreases,
-      );
-      if (!abilityIncreases) return state;
-      const currentChoices = state.classGrantedFeatChoices[action.level] ?? EMPTY_FEAT_CHOICES;
-      const classGrantedFeatChoices = {
-        ...state.classGrantedFeatChoices,
-        [action.level]: { ...currentChoices, abilityIncreases },
-      };
-      return { ...state, classGrantedFeatChoices };
-    }
-    case "SET_CLASS_GRANTED_FEAT_SPELLCASTING_ABILITY": {
-      const featKey = state.classGrantedFeats[action.level];
-      if (!featKey || !featGrantSpellsEffect(featKey)) return state;
-      const allowed: AbilityId[] = ["int", "wis", "cha"];
-      if (action.ability != null && !allowed.includes(action.ability)) return state;
-      const currentChoices = state.classGrantedFeatChoices[action.level] ?? EMPTY_FEAT_CHOICES;
-      if (currentChoices.spellcastingAbility === action.ability) return state;
-      const classGrantedFeatChoices = {
-        ...state.classGrantedFeatChoices,
-        [action.level]: { ...currentChoices, spellcastingAbility: action.ability },
-      };
-      return { ...state, classGrantedFeatChoices };
-    }
-    case "SET_CLASS_GRANTED_FEAT_CANTRIP_PICK": {
-      const featKey = state.classGrantedFeats[action.level];
-      if (!featKey) return state;
-      const currentChoices = padFeatChoicesForFeat(
-        state.classGrantedFeatChoices[action.level] ?? EMPTY_FEAT_CHOICES,
-        featKey,
-        proficiencyBonusForLevel(state.level),
-      );
-      const allowed = allowedFeatCantripOptions(state, featKey, action.pickIndex, {
-        kind: "classGrant",
-        level: action.level,
-      });
-      const cantripPicks = applySpellPick(currentChoices.cantripPicks, action.pickIndex, action.spellKey, allowed);
-      if (!cantripPicks) return state;
-      const classGrantedFeatChoices = {
-        ...state.classGrantedFeatChoices,
-        [action.level]: { ...currentChoices, cantripPicks },
-      };
-      const next = { ...state, classGrantedFeatChoices };
-      return withPrunedFeatSpellUses(next);
-    }
-    case "SET_CLASS_GRANTED_FEAT_SPELL_PICK": {
-      const featKey = state.classGrantedFeats[action.level];
-      if (!featKey) return state;
-      const currentChoices = padFeatChoicesForFeat(
-        state.classGrantedFeatChoices[action.level] ?? EMPTY_FEAT_CHOICES,
-        featKey,
-        proficiencyBonusForLevel(state.level),
-      );
-      const allowed = allowedFeatLevel1Options(state, featKey, action.pickIndex, {
-        kind: "classGrant",
-        level: action.level,
-      });
-      const spellPicks = applySpellPick(currentChoices.spellPicks, action.pickIndex, action.spellKey, allowed);
-      if (!spellPicks) return state;
-      const classGrantedFeatChoices = {
-        ...state.classGrantedFeatChoices,
-        [action.level]: { ...currentChoices, spellPicks },
-      };
-      const next = { ...state, classGrantedFeatChoices };
-      return withPrunedFeatSpellUses(next);
-    }
-    case "SET_CLASS_GRANTED_FEAT_DAMAGE_TYPE": {
-      const featKey = state.classGrantedFeats[action.level];
-      if (!featKey || featDamageTypeOptions(featKey).length === 0) return state;
-      if (!isValidFeatDamageTypePick(featKey, action.damageType)) return state;
-      const currentChoices = state.classGrantedFeatChoices[action.level] ?? EMPTY_FEAT_CHOICES;
-      if (currentChoices.damageTypePick === action.damageType) return state;
-      const classGrantedFeatChoices = {
-        ...state.classGrantedFeatChoices,
-        [action.level]: { ...currentChoices, damageTypePick: action.damageType },
-      };
-      return { ...state, classGrantedFeatChoices };
-    }
-    case "SET_CLASS_GRANTED_FEAT_WEAPON_MASTERY_PICK": {
-      const featKey = state.classGrantedFeats[action.level];
-      if (!featKey || !featNeedsWeaponMasteryPick(featKey)) return state;
-      const classData = findByKey(CLASSES, state.classKey);
-      if (!isValidFeatWeaponMasteryPick(action.weaponKey, classData, featWeaponProficiencyGrants(state))) return state;
-      const currentChoices = state.classGrantedFeatChoices[action.level] ?? EMPTY_FEAT_CHOICES;
-      if (currentChoices.weaponMasteryPick === action.weaponKey) return state;
-      const classGrantedFeatChoices = {
-        ...state.classGrantedFeatChoices,
-        [action.level]: { ...currentChoices, weaponMasteryPick: action.weaponKey },
-      };
-      return { ...state, classGrantedFeatChoices };
     }
     case "SET_CLASS": {
       const newLevel = state.level > 1 ? 1 : state.level;
