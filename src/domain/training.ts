@@ -270,7 +270,7 @@ function mergedClassArmorAndWeapons(input: MulticlassTrainingInput): {
   };
 }
 
-export function buildTrainingSummary(input: {
+interface TrainingSummaryInput {
   classData: ClassData | null;
   level: number;
   classFeatureChoices: Record<string, string>;
@@ -278,78 +278,47 @@ export function buildTrainingSummary(input: {
   featContributions: FeatContributions;
   grantedArmorPieceLabels?: string[];
   multiclass?: MulticlassTrainingInput;
-}): TrainingSummary {
-  if (input.multiclass) {
-    const merged = mergedClassArmorAndWeapons({
-      ...input.multiclass,
-      legacyClassFeatureChoices:
-        input.multiclass.legacyClassFeatureChoices ?? input.classFeatureChoices,
-      legacySubclassKey: input.multiclass.legacySubclassKey ?? input.subclassKey,
-    });
+}
 
-    const armorSet = new Set(merged.armorCategories);
-    let shieldProficiency = merged.shieldProficiency;
-    const weaponGrants = [...merged.weaponGrants];
+interface ClassTrainingBase {
+  armorCategories: ArmorCategory[];
+  shieldProficiency: boolean;
+  weaponGrants: WeaponProficiencyGrant[];
+}
 
-    for (const category of input.featContributions.armorCategoryGrants) {
-      armorSet.add(category);
-    }
-    if (input.featContributions.shieldProficiencyGrant) {
-      shieldProficiency = true;
-    }
-    for (const proficiency of input.featContributions.weaponProficiencyGrants) {
-      weaponGrants.push({ kind: proficiency });
-    }
+function singleClassTrainingBase(input: TrainingSummaryInput): ClassTrainingBase {
+  const { classData } = input;
+  if (!classData) return { armorCategories: [], shieldProficiency: false, weaponGrants: [] };
+  return {
+    armorCategories: [
+      ...(classData.armorCategories ?? []),
+      ...armorCategoriesFromClassFeatureChoices(classData, input.level, input.classFeatureChoices),
+    ],
+    shieldProficiency: Boolean(classData.shieldProficiency),
+    weaponGrants: effectiveWeaponProficiencyGrants(classData, input.level, input.classFeatureChoices, input.subclassKey),
+  };
+}
 
-    return {
-      armorCategories: ARMOR_ORDER.filter((category) => armorSet.has(category)),
-      shieldProficiency,
-      weaponKinds: weaponKindsFromGrants(weaponGrants),
-      grantedArmorPieceLabels: input.grantedArmorPieceLabels ?? [],
-    };
-  }
+function classTrainingBase(input: TrainingSummaryInput): ClassTrainingBase {
+  if (!input.multiclass) return singleClassTrainingBase(input);
+  return mergedClassArmorAndWeapons({
+    ...input.multiclass,
+    legacyClassFeatureChoices: input.multiclass.legacyClassFeatureChoices ?? input.classFeatureChoices,
+    legacySubclassKey: input.multiclass.legacySubclassKey ?? input.subclassKey,
+  });
+}
 
-  const armorSet = new Set<ArmorCategory>();
-  let shieldProficiency = false;
-
-  if (input.classData) {
-    for (const category of input.classData.armorCategories ?? []) {
-      armorSet.add(category);
-    }
-    if (input.classData.shieldProficiency) {
-      shieldProficiency = true;
-    }
-    for (const category of armorCategoriesFromClassFeatureChoices(
-      input.classData,
-      input.level,
-      input.classFeatureChoices,
-    )) {
-      armorSet.add(category);
-    }
-  }
-
-  for (const category of input.featContributions.armorCategoryGrants) {
-    armorSet.add(category);
-  }
-  if (input.featContributions.shieldProficiencyGrant) {
-    shieldProficiency = true;
-  }
-
-  const weaponGrants = input.classData
-    ? effectiveWeaponProficiencyGrants(
-        input.classData,
-        input.level,
-        input.classFeatureChoices,
-        input.subclassKey,
-      )
-    : [];
-  for (const proficiency of input.featContributions.weaponProficiencyGrants) {
-    weaponGrants.push({ kind: proficiency });
-  }
-
+export function buildTrainingSummary(input: TrainingSummaryInput): TrainingSummary {
+  const base = classTrainingBase(input);
+  const { featContributions } = input;
+  const armorSet = new Set([...base.armorCategories, ...featContributions.armorCategoryGrants]);
+  const weaponGrants = [
+    ...base.weaponGrants,
+    ...featContributions.weaponProficiencyGrants.map((proficiency) => ({ kind: proficiency })),
+  ];
   return {
     armorCategories: ARMOR_ORDER.filter((category) => armorSet.has(category)),
-    shieldProficiency,
+    shieldProficiency: base.shieldProficiency || featContributions.shieldProficiencyGrant,
     weaponKinds: weaponKindsFromGrants(weaponGrants),
     grantedArmorPieceLabels: input.grantedArmorPieceLabels ?? [],
   };

@@ -18,25 +18,16 @@ export function mergeSkillProficiencies(
   subclassFixedSkills: readonly SkillId[] = [],
 ): Record<SkillId, SkillProficiencyState> {
   const skills: Record<SkillId, SkillProficiencyState> = { ...emptySkillProficiencies() };
-  for (const id of backgroundSkills) {
-    skills[id] = "proficient";
-  }
-  for (const id of classPicks) {
-    if (id) skills[id] = "proficient";
-  }
-  for (const id of featPicks) {
-    if (id) skills[id] = "proficient";
-  }
-  for (const id of speciesPicks) {
-    if (id) skills[id] = "proficient";
-  }
-  for (const id of subclassFixedSkills) {
-    skills[id] = "proficient";
-  }
-  for (const id of subclassPicks) {
-    if (id) skills[id] = "proficient";
-  }
-  for (const id of classFeaturePicks) {
+  const proficientSources = [
+    backgroundSkills,
+    classPicks,
+    featPicks,
+    speciesPicks,
+    subclassFixedSkills,
+    subclassPicks,
+    classFeaturePicks,
+  ];
+  for (const id of proficientSources.flat()) {
     if (id) skills[id] = "proficient";
   }
   for (const id of expertisePicks) {

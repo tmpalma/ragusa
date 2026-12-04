@@ -140,6 +140,135 @@ function mergedSkillBonusesFromClassFeatureChoices(
   return merged;
 }
 
+type FeatContributionsResult = DerivedStats["featContributions"];
+type MagicItemContributionsResult = DerivedStats["magicItemContributions"];
+type ClassFeatureContributionsResult = DerivedStats["classFeatureContributions"];
+
+interface ArmorClassInput {
+  abilityModifiers: Record<AbilityId, number>;
+  wornArmor: ArmorData[];
+  acBonus: number;
+  classFeatureContributions: ClassFeatureContributionsResult;
+  mediumArmorDexCapOverride: FeatContributionsResult["mediumArmorDexCap"];
+  wildShapeForm: DerivedStats["wildShapeForm"];
+  subclassKey: string | null;
+}
+
+type ArmorClassStats = Pick<
+  DerivedStats,
+  | "armorClass"
+  | "armorClassWithoutShield"
+  | "armorClassWithShield"
+  | "armorClassWithMageArmor"
+  | "armorClassWithMageArmorWithoutShield"
+  | "isWearingBodyArmor"
+>;
+
+function deriveArmorClassStats(input: ArmorClassInput): ArmorClassStats {
+  const { abilityModifiers, wornArmor, wildShapeForm } = input;
+  const isWearingBodyArmor = hasWornBodyArmor(wornArmor);
+  if (wildShapeForm) {
+    const wildShapeAc = wildShapeEffectiveAc(wildShapeForm, abilityModifiers.wis, input.subclassKey);
+    return {
+      armorClass: wildShapeAc,
+      armorClassWithoutShield: wildShapeAc,
+      armorClassWithShield: wildShapeAc,
+      armorClassWithMageArmor: null,
+      armorClassWithMageArmorWithoutShield: null,
+      isWearingBodyArmor,
+    };
+  }
+  const acArgs = [
+    abilityModifiers.dex,
+    wornArmor,
+    input.acBonus,
+    input.classFeatureContributions.unarmoredDefenseAbilities,
+    abilityModifiers,
+    input.classFeatureContributions.unarmoredDefenseDisallowShield,
+    input.mediumArmorDexCapOverride,
+  ] as const;
+  const variants = computeArmorClassVariants(...acArgs);
+  const mageArmorClassVariants = isWearingBodyArmor
+    ? null
+    : computeMageArmorClassVariants(abilityModifiers.dex, wornArmor);
+  return {
+    armorClass: computeArmorClass(...acArgs),
+    armorClassWithoutShield: variants.withoutShield,
+    armorClassWithShield: variants.withShield,
+    armorClassWithMageArmor: mageArmorClassVariants?.withShield ?? null,
+    armorClassWithMageArmorWithoutShield: mageArmorClassVariants?.withoutShield ?? null,
+    isWearingBodyArmor,
+  };
+}
+
+function addToAllSavingThrows(savingThrows: Record<AbilityId, SavingThrowResult>, bonus: number): void {
+  if (bonus === 0) return;
+  for (const ability of ABILITIES) {
+    savingThrows[ability.id] = { ...savingThrows[ability.id], modifier: savingThrows[ability.id].modifier + bonus };
+  }
+}
+
+function auraSavingThrowBonus(
+  classFeatureContributions: ClassFeatureContributionsResult,
+  abilityModifiers: Record<AbilityId, number>,
+): number {
+  const auraBonus = classFeatureContributions.savingThrowAbilityBonus;
+  if (!auraBonus) return 0;
+  return Math.max(auraBonus.minimum, abilityModifiers[auraBonus.ability]);
+}
+
+function deriveSpellcastingSummary(
+  multiclassSpellcasting: ReturnType<typeof computeMulticlassSpellcasting>,
+): SpellcastingSummary | null {
+  const primary = multiclassSpellcasting.perClass.find((entry) => entry.summary)?.summary ?? null;
+  if (primary == null) return null;
+  return {
+    ...primary,
+    slotsByLevel: multiclassSpellcasting.spellcastingSlots,
+    level1Slots: multiclassSpellcasting.spellcastingSlots[1] ?? 0,
+  };
+}
+
+interface SpeedInput {
+  speciesData: SpeciesData | null;
+  speciesWalkSpeedFeet: Parameters<typeof getSpeeds>[1];
+  classFeatureContributions: ClassFeatureContributionsResult;
+  magicItemContributions: MagicItemContributionsResult;
+  featWalkSpeedBonusFeet: number;
+  rovingApplies: boolean;
+}
+
+function walkSpeedFeet(baseFeet: number, input: SpeedInput): number {
+  let feet = baseFeet;
+  const unarmoredBonus = input.classFeatureContributions.unarmoredMovementBonusFeet;
+  if (unarmoredBonus > 0) feet += unarmoredBonus;
+  if (input.rovingApplies) feet += 10;
+  const floor = input.magicItemContributions.walkSpeedFloor;
+  if (floor != null) feet = Math.max(feet, floor);
+  return feet + input.featWalkSpeedBonusFeet;
+}
+
+/** Roving: climb and swim speeds at least equal to walk speed (added when missing). */
+function withRovingMobility(speeds: { type: string; feet: number }[]): { type: string; feet: number }[] {
+  const walkFeet = speeds.find((speed) => speed.type === "walk")?.feet ?? 0;
+  const raised = speeds.map((speed) =>
+    speed.type === "climb" || speed.type === "swim" ? { ...speed, feet: Math.max(speed.feet, walkFeet) } : speed,
+  );
+  const mobilityTypes = new Set(raised.map((speed) => speed.type));
+  return [
+    ...raised,
+    ...(mobilityTypes.has("climb") ? [] : [{ type: "climb", feet: walkFeet }]),
+    ...(mobilityTypes.has("swim") ? [] : [{ type: "swim", feet: walkFeet }]),
+  ];
+}
+
+function deriveSpeeds(input: SpeedInput): { type: string; feet: number }[] {
+  const speeds = getSpeeds(input.speciesData, input.speciesWalkSpeedFeet).map((speed) =>
+    speed.type === "walk" ? { ...speed, feet: walkSpeedFeet(speed.feet, input) } : speed,
+  );
+  return input.rovingApplies ? withRovingMobility(speeds) : speeds;
+}
+
 export function computeDerivedStats(
   character: Character,
   tableRules: TableRules = RAW_TABLE_RULES,
@@ -202,39 +331,15 @@ export function computeDerivedStats(
   const effectiveAbilityScores = wildShapeForm ? overlayAbilityScores(abilityScores, wildShapeForm) : abilityScores;
   const abilityModifiers = mapAbilities((ability) => abilityModifier(effectiveAbilityScores[ability]));
 
-  const unarmoredDefense = classFeatureContributions.unarmoredDefenseAbilities;
-  const unarmoredDefenseDisallowShield = classFeatureContributions.unarmoredDefenseDisallowShield;
-  const wildShapeAc = wildShapeForm
-    ? wildShapeEffectiveAc(wildShapeForm, abilityModifiers.wis, character.subclassKey)
-    : null;
-  const mediumArmorDexCapOverride = featContributions.mediumArmorDexCap;
-  const armorClass = wildShapeAc ?? computeArmorClass(
-        abilityModifiers.dex,
-        wornArmor,
-        featContributions.acBonus + speciesFeatureContributions.acBonus + magicItemContributions.acBonus,
-        unarmoredDefense,
-        abilityModifiers,
-        unarmoredDefenseDisallowShield,
-        mediumArmorDexCapOverride,
-      );
-  const { withoutShield: armorClassWithoutShield, withShield: armorClassWithShield } = wildShapeAc != null
-    ? { withoutShield: wildShapeAc, withShield: wildShapeAc }
-    : computeArmorClassVariants(
-        abilityModifiers.dex,
-        wornArmor,
-        featContributions.acBonus + speciesFeatureContributions.acBonus + magicItemContributions.acBonus,
-        unarmoredDefense,
-        abilityModifiers,
-        unarmoredDefenseDisallowShield,
-        mediumArmorDexCapOverride,
-      );
-  const isWearingBodyArmor = hasWornBodyArmor(wornArmor);
-  const mageArmorClassVariants =
-    wildShapeForm || isWearingBodyArmor
-      ? null
-      : computeMageArmorClassVariants(abilityModifiers.dex, wornArmor);
-  const armorClassWithMageArmor = mageArmorClassVariants?.withShield ?? null;
-  const armorClassWithMageArmorWithoutShield = mageArmorClassVariants?.withoutShield ?? null;
+  const armorClassStats = deriveArmorClassStats({
+    abilityModifiers,
+    wornArmor,
+    acBonus: featContributions.acBonus + speciesFeatureContributions.acBonus + magicItemContributions.acBonus,
+    classFeatureContributions,
+    mediumArmorDexCapOverride: featContributions.mediumArmorDexCap,
+    wildShapeForm,
+    subclassKey: character.subclassKey,
+  });
 
   const classSaveProficiencies = mergedClassSaveProficiencies(
     tableRules,
@@ -247,29 +352,8 @@ export function computeDerivedStats(
     wildShapeForm,
     proficiencyBonus,
   );
-  if (magicItemContributions.saveBonus !== 0) {
-    for (const ability of ABILITIES) {
-      savingThrows[ability.id] = {
-        ...savingThrows[ability.id],
-        modifier: savingThrows[ability.id].modifier + magicItemContributions.saveBonus,
-      };
-    }
-  }
-  const auraBonus = classFeatureContributions.savingThrowAbilityBonus;
-  if (auraBonus) {
-    const bonus = Math.max(
-      auraBonus.minimum,
-      abilityModifiers[auraBonus.ability],
-    );
-    if (bonus !== 0) {
-      for (const ability of ABILITIES) {
-        savingThrows[ability.id] = {
-          ...savingThrows[ability.id],
-          modifier: savingThrows[ability.id].modifier + bonus,
-        };
-      }
-    }
-  }
+  addToAllSavingThrows(savingThrows, magicItemContributions.saveBonus);
+  addToAllSavingThrows(savingThrows, auraSavingThrowBonus(classFeatureContributions, abilityModifiers));
 
   const skillBonuses = mergedSkillBonuses(
     character.skills,
@@ -279,10 +363,8 @@ export function computeDerivedStats(
     wildShapeForm,
     proficiencyBonus,
   );
-  if (magicItemContributions.abilityCheckBonus !== 0) {
-    for (const skill of Object.keys(skillBonuses) as SkillId[]) {
-      skillBonuses[skill] += magicItemContributions.abilityCheckBonus;
-    }
+  for (const skill of Object.keys(skillBonuses) as SkillId[]) {
+    skillBonuses[skill] += magicItemContributions.abilityCheckBonus;
   }
 
   const resolveHitDie = (classKey: string) => findByKey(CLASSES, classKey)?.hitDie ?? 0;
@@ -325,15 +407,7 @@ export function computeDerivedStats(
     extraSaveDc: magicItemContributions.spellSaveDcBonus,
   });
 
-  const primarySpellcasting = multiclassSpellcasting.perClass.find((entry) => entry.summary)?.summary ?? null;
-  const spellcasting =
-    primarySpellcasting != null
-      ? {
-          ...primarySpellcasting,
-          slotsByLevel: multiclassSpellcasting.spellcastingSlots,
-          level1Slots: multiclassSpellcasting.spellcastingSlots[1] ?? 0,
-        }
-      : null;
+  const spellcasting = deriveSpellcastingSummary(multiclassSpellcasting);
 
   const extraAttackCount = resolveMulticlassExtraAttackCount(
     classLevels,
@@ -345,43 +419,16 @@ export function computeDerivedStats(
   const wearingHeavyBodyArmor = armoryWornArmor.some(
     (armor) => armor.key !== "shield" && armor.category === "heavy",
   );
-  let speeds = wildShapeForm
+  const speeds = wildShapeForm
     ? wildShapeForm.speeds
-    : getSpeeds(speciesData, speciesFeatureContributions.walkSpeedFeet).map((speed) => {
-        let feet = speed.feet;
-        if (speed.type === "walk" && classFeatureContributions.unarmoredMovementBonusFeet > 0) {
-          feet += classFeatureContributions.unarmoredMovementBonusFeet;
-        }
-        if (
-          speed.type === "walk" &&
-          classFeatureContributions.roving &&
-          !wearingHeavyBodyArmor
-        ) {
-          feet += 10;
-        }
-        if (speed.type === "walk" && magicItemContributions.walkSpeedFloor != null) {
-          feet = Math.max(feet, magicItemContributions.walkSpeedFloor);
-        }
-        if (speed.type === "walk") {
-          feet += featContributions.walkSpeedBonusFeet;
-        }
-        return { ...speed, feet };
+    : deriveSpeeds({
+        speciesData,
+        speciesWalkSpeedFeet: speciesFeatureContributions.walkSpeedFeet,
+        classFeatureContributions,
+        magicItemContributions,
+        featWalkSpeedBonusFeet: featContributions.walkSpeedBonusFeet,
+        rovingApplies: classFeatureContributions.roving && !wearingHeavyBodyArmor,
       });
-  if (!wildShapeForm && classFeatureContributions.roving && !wearingHeavyBodyArmor) {
-    const walkFeet = speeds.find((speed) => speed.type === "walk")?.feet ?? 0;
-    const withRovingMobility: { type: string; feet: number }[] = speeds.map((speed) => {
-      if (speed.type === "climb" || speed.type === "swim") {
-        return { ...speed, feet: Math.max(speed.feet, walkFeet) };
-      }
-      return speed;
-    });
-    const mobilityTypes = new Set(withRovingMobility.map((speed) => speed.type));
-    speeds = [
-      ...withRovingMobility,
-      ...(mobilityTypes.has("climb") ? [] : [{ type: "climb", feet: walkFeet }]),
-      ...(mobilityTypes.has("swim") ? [] : [{ type: "swim", feet: walkFeet }]),
-    ];
-  }
   const darkvisionFeet = mergeDarkvisionFeet(
     speciesFeatureContributions.darkvisionFeet,
     classFeatureContributions.darkvisionFeet,
@@ -410,12 +457,7 @@ export function computeDerivedStats(
     abilityModifiers,
     savingThrows,
     skillBonuses,
-    armorClass,
-    armorClassWithoutShield,
-    armorClassWithShield,
-    armorClassWithMageArmor,
-    armorClassWithMageArmorWithoutShield,
-    isWearingBodyArmor,
+    ...armorClassStats,
     hitPoints,
     hitDiceMaxByDie,
     hitDicePools,

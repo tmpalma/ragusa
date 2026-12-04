@@ -163,6 +163,18 @@ function skillCheckBonusTargets(
   return picked && bonusSpec.skills.includes(picked as SkillId) ? [picked as SkillId] : [];
 }
 
+/** The choice option whose skill-check bonus is picked through `skillChoiceKey`, with its parent choice key. */
+function findSkillBonusOption(classData: ClassData, skillChoiceKey: string) {
+  for (const feature of classData.features) {
+    for (const effect of feature.effects) {
+      if (effect.type !== "choose_feature_option") continue;
+      const option = effect.options.find((entry) => entry.skillCheckBonus?.choiceKey === skillChoiceKey);
+      if (option?.skillCheckBonus) return { parentChoiceKey: effect.choiceKey, option, bonus: option.skillCheckBonus };
+    }
+  }
+  return null;
+}
+
 export function isValidClassFeatureChoice(
   classData: ClassData | null,
   classFeatureChoices: Record<string, string>,
@@ -172,21 +184,13 @@ export function isValidClassFeatureChoice(
   if (!classData) return false;
   if (optionKey == null) return true;
 
-  for (const feature of classData.features) {
-    for (const effect of feature.effects) {
-      if (effect.type !== "choose_feature_option") continue;
-      for (const option of effect.options) {
-        const skillChoiceKey = option.skillCheckBonus?.choiceKey;
-        if (skillChoiceKey !== choiceKey) continue;
-        if (classFeatureChoices[effect.choiceKey] !== option.key) return false;
-        return option.skillCheckBonus!.skills.includes(optionKey as SkillId);
-      }
-    }
+  const skillBonusOption = findSkillBonusOption(classData, choiceKey);
+  if (skillBonusOption) {
+    if (classFeatureChoices[skillBonusOption.parentChoiceKey] !== skillBonusOption.option.key) return false;
+    return skillBonusOption.bonus.skills.includes(optionKey as SkillId);
   }
 
-  const options = classFeatureChoiceOptions(classData, choiceKey);
-  if (options.length === 0) return false;
-  return options.some((option) => option.key === optionKey);
+  return classFeatureChoiceOptions(classData, choiceKey).some((option) => option.key === optionKey);
 }
 
 export function classFeatureChoicesAfterParentChange(
