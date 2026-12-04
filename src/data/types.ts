@@ -522,6 +522,20 @@ export type MagicItemEffect =
   | { type: "walk_speed_floor"; feet: number }
   | { type: "weapon_damage_bonus"; amount: number; weaponKeys: string[] };
 
+export type ContainerAcceptRule = {
+  ammoTypes?: string[];
+  gearKeys?: string[];
+  weaponKeys?: string[];
+  max: number;
+};
+
+export interface ContainerSpec {
+  weightCapacityLb?: number;
+  volumeCapacityCuFt?: number;
+  contentsWeightless?: boolean;
+  accept?: ContainerAcceptRule[];
+}
+
 export interface MagicItemData extends CatalogSource {
   key: string;
   name: string;
@@ -532,6 +546,7 @@ export interface MagicItemData extends CatalogSource {
   weightLb: number;
   desc: string;
   effects: MagicItemEffect[];
+  container?: ContainerSpec;
 }
 
 /** One AND-clause from 5etools generic-variant `requires`. `GenericVariantData.requires` is an OR of these. */
@@ -595,4 +610,6 @@ export interface AdventuringGearData extends CatalogSource {
   weightLb: number;
   cost: ItemCost;
   desc: string;
+  volumeCuFt?: number;
+  container?: ContainerSpec;
 }

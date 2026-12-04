@@ -6,6 +6,8 @@ export interface AdventuringGearEntry {
   quantity: number;
   /** Remaining expendable supplies inside an adventuring pack; omit when fully stocked. */
   packRemaining?: Record<string, number>;
+  /** Catalog key of owned container this stack is stored in; omit when carried loose. */
+  storedIn?: string;
 }
 
 export interface StructuredGearDescParts {

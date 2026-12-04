@@ -1,23 +1,5 @@
 [
   {
-    "key": "wand-of-the-war-mage-plus-1",
-    "name": "+1 Wand of the War Mage",
-    "rarity": "uncommon",
-    "category": "wand",
-    "requiresAttunement": true,
-    "attuneNote": "by a spellcaster",
-    "weightLb": 1,
-    "desc": "While holding this wand, you gain a +1 bonus to spell attack rolls. In addition, you ignore Half Cover when making a spell attack roll.",
-    "effects": [
-      {
-        "type": "spell_attack_bonus",
-        "amount": 1
-      }
-    ],
-    "srd": true,
-    "book": "XDMG"
-  },
-  {
     "key": "amulet-of-proof-against-detection-and-location",
     "name": "Amulet of Proof against Detection and Location",
     "rarity": "uncommon",
@@ -39,7 +21,12 @@
     "desc": "This bag has an interior space considerably larger than its outside dimensions—roughly 2 feet square and 4 feet deep on the inside. The bag can hold up to 500 pounds, not exceeding a volume of 64 cubic feet. The bag weighs 5 pounds, regardless of its contents. Retrieving an item from the bag requires a Utilize action.\n\nIf the bag is overloaded, pierced, or torn, it is destroyed, and its contents are scattered in the Astral Plane. If the bag is turned inside out, its contents spill forth unharmed, but the bag must be put right before it can be used again. The bag holds enough air for 10 minutes of breathing, divided by the number of breathing creatures inside.\n\nPlacing a Bag of Holding inside an extradimensional space created by a Heward's Handy Haversack, Portable Hole, or similar item instantly destroys both items and opens a gate to the Astral Plane. The gate originates where the one item was placed inside the other. Any creature within a 10-foot-radius Sphere centered on the gate is sucked through it to a random location on the Astral Plane. The gate then closes. The gate is one-way and can't be reopened.",
     "effects": [],
     "srd": true,
-    "book": "XDMG"
+    "book": "XDMG",
+    "container": {
+      "weightCapacityLb": 500,
+      "volumeCapacityCuFt": 64,
+      "contentsWeightless": true
+    }
   },
   {
     "key": "bag-of-tricks-gray",
@@ -533,6 +520,23 @@
     "book": "XDMG"
   },
   {
+    "key": "hewards-handy-haversack",
+    "name": "Heward's Handy Haversack",
+    "rarity": "rare",
+    "category": "wondrous",
+    "requiresAttunement": false,
+    "weightLb": 5,
+    "desc": "Haversack.",
+    "effects": [],
+    "srd": true,
+    "book": "XDMG",
+    "container": {
+      "weightCapacityLb": 900,
+      "volumeCapacityCuFt": 114,
+      "contentsWeightless": true
+    }
+  },
+  {
     "key": "immovable-rod",
     "name": "Immovable Rod",
     "rarity": "uncommon",
@@ -676,6 +680,22 @@
     "effects": [],
     "srd": true,
     "book": "XDMG"
+  },
+  {
+    "key": "portable-hole",
+    "name": "Portable Hole",
+    "rarity": "rare",
+    "category": "wondrous",
+    "requiresAttunement": false,
+    "weightLb": 0,
+    "desc": "Portable hole.",
+    "effects": [],
+    "srd": true,
+    "book": "XDMG",
+    "container": {
+      "volumeCapacityCuFt": 282.7,
+      "contentsWeightless": true
+    }
   },
   {
     "key": "potion-of-acid-resistance",
@@ -945,7 +965,34 @@
     "desc": "Each of the quiver's three compartments connects to an extradimensional space that allows the quiver to hold numerous items while never weighing more than 2 pounds. The shortest compartment can hold up to 60 Arrows, Bolts, or similar objects. The midsize compartment holds up to 18 Javelins or similar objects. The longest compartment holds up to 6 long objects, such as bows, Quarterstaffs, or Spears.\n\nYou can draw any item the quiver contains as if doing so from a regular quiver or scabbard.",
     "effects": [],
     "srd": true,
-    "book": "XDMG"
+    "book": "XDMG",
+    "container": {
+      "contentsWeightless": true,
+      "accept": [
+        {
+          "ammoTypes": [
+            "arrows",
+            "bolts"
+          ],
+          "max": 60
+        },
+        {
+          "weaponKeys": [
+            "javelin"
+          ],
+          "max": 18
+        },
+        {
+          "weaponKeys": [
+            "longbow",
+            "shortbow",
+            "quarterstaff",
+            "spear"
+          ],
+          "max": 6
+        }
+      ]
+    }
   },
   {
     "key": "ring-of-jumping",
@@ -1193,6 +1240,24 @@
     "weightLb": 1,
     "desc": "This wand has 3 charges and regains 1d3 expended charges daily at dawn. While holding it, you can take a Magic action to expend 1 charge, and if a secret door or trap is within 60 feet of you, the wand pulses and points at the one nearest to you.",
     "effects": [],
+    "srd": true,
+    "book": "XDMG"
+  },
+  {
+    "key": "wand-of-the-war-mage-plus-1",
+    "name": "+1 Wand of the War Mage",
+    "rarity": "uncommon",
+    "category": "wand",
+    "requiresAttunement": true,
+    "attuneNote": "by a spellcaster",
+    "weightLb": 1,
+    "desc": "While holding this wand, you gain a +1 bonus to spell attack rolls. In addition, you ignore Half Cover when making a spell attack roll.",
+    "effects": [
+      {
+        "type": "spell_attack_bonus",
+        "amount": 1
+      }
+    ],
     "srd": true,
     "book": "XDMG"
   },

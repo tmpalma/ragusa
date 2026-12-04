@@ -34,6 +34,7 @@ import combatStyles from "../combat/Combat.module.css";
 import { Combobox } from "../form/Combobox";
 import { sortComboboxOptionsByLabel } from "../form/comboboxOptions";
 import formStyles from "../form/Form.module.css";
+import { StoreInControl } from "./StoreInControl";
 import styles from "./Equipment.module.css";
 
 type ArmoryVariantPiece = {
@@ -409,6 +410,7 @@ function WeaponArmory() {
                     ) : null}
                   </div>
                   <ArmoryRowCharges piece={w} kind="weapon" displayName={displayName} />
+                  <StoreInControl id={`store-weapon-${w.id}`} itemRef={`weapon:${w.id}`} storedIn={w.storedIn} />
                 </div>
                 <div className={`${formStyles.itemListActions} ${styles.armoryRowActions}`}>
                   <AttuneCheckbox
@@ -570,6 +572,7 @@ function ArmorArmory() {
                     </span>
                   </div>
                   <ArmoryRowCharges piece={a} kind="armor" displayName={displayName} />
+                  <StoreInControl id={`store-armor-${a.id}`} itemRef={`armor:${a.id}`} storedIn={a.storedIn} />
                 </div>
                 <div className={`${formStyles.itemListActions} ${styles.armoryRowActions}`}>
                   <AttuneCheckbox

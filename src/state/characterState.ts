@@ -187,6 +187,8 @@ export interface CharacterWeapon {
   variantKey?: string;
   /** Meaningful when the variant requires attunement. */
   attuned?: boolean;
+  /** Catalog key of owned container; omit when carried loose. */
+  storedIn?: string;
 }
 
 export interface MagicAmmunitionStack {
@@ -194,6 +196,7 @@ export interface MagicAmmunitionStack {
   ammoType: AmmoType;
   variantKey: string;
   remaining: number;
+  storedIn?: string;
 }
 
 export interface CharacterArmor {
@@ -202,6 +205,7 @@ export interface CharacterArmor {
   worn: boolean;
   variantKey?: string;
   attuned?: boolean;
+  storedIn?: string;
 }
 
 export type { CurrencyDenomination } from "../data/types";
@@ -229,6 +233,7 @@ export interface InventoryItem {
   name: string;
   weightLb: number;
   cost: ItemCost;
+  storedIn?: string;
 }
 
 export const EMPTY_CURRENCY: Currency = { pp: 0, gp: 0, ep: 0, sp: 0, cp: 0 };
@@ -317,6 +322,8 @@ export interface Character {
   currency: Currency;
   /** Remaining ammunition pieces by type; missing key means 0. */
   ammunitionRemaining: Partial<Record<AmmoType, number>>;
+  /** Mundane ammunition counts stored in owned containers. */
+  ammunitionStored: { ammoType: AmmoType; containerKey: string; count: number }[];
   /** Magic ammunition stacks (variant + ammo type + remaining count). */
   magicAmmunition: MagicAmmunitionStack[];
   /** Per ammo type: magic stack id to spend in combat; null/omitted = mundane. */
@@ -485,6 +492,7 @@ export const INITIAL_CHARACTER: Character = {
   speciesFeatureUses: {},
   currency: { ...EMPTY_CURRENCY },
   ammunitionRemaining: {},
+  ammunitionStored: [],
   magicAmmunition: [],
   preferredAmmoSource: {},
   inventoryItems: [],
@@ -717,6 +725,8 @@ export type CharacterAction =
   | { type: "SET_CURRENCY"; denomination: CurrencyDenomination; value: number }
   | { type: "ADD_INVENTORY_ITEM"; id: string; name: string; weightLb: number; cost: ItemCost }
   | { type: "REMOVE_INVENTORY_ITEM"; id: string }
+  | { type: "SET_ITEM_STORED_IN"; itemRef: string; containerKey: string | null }
+  | { type: "SET_AMMUNITION_STORED"; ammoType: AmmoType; containerKey: string; count: number }
   | { type: "ADD_EQUIPMENT_ACTION"; actionKey: string }
   | { type: "REMOVE_EQUIPMENT_ACTION"; actionKey: string };
 

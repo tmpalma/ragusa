@@ -58,6 +58,9 @@ import { ConfirmRemoveButton } from "../confirm/ConfirmRemoveButton";
 import { CappedPickList } from "../form/CappedPickList";
 import { Combobox } from "../form/Combobox";
 import { attunementLabel } from "./attunementLabel";
+import { ContainerContentsPanel } from "./ContainerContentsPanel";
+import { StoreInControl } from "./StoreInControl";
+import { isContainerCatalogKey } from "../../domain/itemContainers";
 import combatStyles from "../combat/Combat.module.css";
 import styles from "./Equipment.module.css";
 
@@ -446,6 +449,7 @@ function HomebrewGearCard({ entry, title, name, resolved }: GearCardProps & { re
       <p className={combatStyles.spellMetaLine}>{t("equipment.itemStats", { weight: weightLabel, cost: costLabel })}</p>
       {rangeLine ? <p className={combatStyles.spellMetaLine}>{rangeLine}</p> : null}
       <GearQuantityCounter itemKey={itemKey} quantity={quantity} />
+      <StoreInControl id={`store-homebrew-${itemKey}`} itemRef={`gear:${itemKey}`} storedIn={entry.storedIn} />
       {item.desc ? (
         <CatalogProse className={combatStyles.description}>{formatProse(item.desc)}</CatalogProse>
       ) : (
@@ -483,6 +487,8 @@ function MagicGearCard({
       <p className={combatStyles.meta}>{meta.filter(Boolean).join(" · ")}</p>
       <p className={combatStyles.spellMetaLine}>{formatMagicItemWeight(item.weightLb, quantity, t, formatMass)}</p>
       <GearQuantityCounter itemKey={itemKey} quantity={quantity} />
+      <StoreInControl id={`store-magic-${itemKey}`} itemRef={`gear:${itemKey}`} storedIn={entry.storedIn} />
+      {isContainerCatalogKey(itemKey) ? <ContainerContentsPanel containerKey={itemKey} /> : null}
       <GenericVariantDescription desc={tEntity("catalog.magicItems", itemKey, "desc", item.desc)} />
     </AdventuringGearCollapsibleCard>
   );
@@ -505,6 +511,10 @@ function MundaneGearCard({ entry, title, name, resolved }: GearCardProps & { res
       <p className={combatStyles.meta}>{t(`equipment.gearCategory.${item.category}`)}</p>
       <p className={combatStyles.spellMetaLine}>{statsLine}</p>
       <GearQuantityCounter itemKey={itemKey} quantity={quantity} />
+      {!isContainerCatalogKey(itemKey) ? (
+        <StoreInControl id={`store-gear-${itemKey}`} itemRef={`gear:${itemKey}`} storedIn={entry.storedIn} />
+      ) : null}
+      {isContainerCatalogKey(itemKey) ? <ContainerContentsPanel containerKey={itemKey} /> : null}
       {isPack ? <PackSuppliesCounters entry={entry} /> : null}
       {structuredParts ? <StructuredGearDescSections parts={structuredParts} t={t} /> : null}
       {!structuredParts && item.desc ? (

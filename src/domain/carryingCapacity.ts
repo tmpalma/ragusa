@@ -3,7 +3,12 @@ import type { CreatureSize, ItemCost, SpeciesData } from "../data/types";
 import { ammoStackValueCp, ammoStackWeightLb, weaponCarriedWeightLb, weaponGearValueCp } from "./ammunition";
 import { adventuringGearEntryValueCp, adventuringGearEntryWeightLb } from "./gearPacks";
 import { equipmentPickValueCp, resolveEquipmentPick } from "./equipmentPicks";
-import type { Character, Currency, CurrencyDenomination, InventoryItem, SpeciesSizeChoice } from "../state/characterState";
+import {
+  itemWeightlessForCarrying,
+  weightlessStoredAmmunitionLb,
+  weightlessStoredMagicAmmunitionLb,
+} from "./itemContainers";
+import type { Character, Currency, CurrencyDenomination, SpeciesSizeChoice } from "../state/characterState";
 
 export type CarryingSizeCategory = "tiny" | "smallMedium" | "large" | "huge" | "gargantuan";
 
@@ -101,22 +106,32 @@ function coinCount(currency: Currency): number {
   return currency.pp + currency.gp + currency.ep + currency.sp + currency.cp;
 }
 
-function inventoryWeightLb(items: InventoryItem[]): number {
-  return items.reduce((total, item) => total + item.weightLb, 0);
+function inventoryWeightLb(character: Character): number {
+  return character.inventoryItems.reduce((total, item) => {
+    return itemWeightlessForCarrying(character, item.storedIn) ? total : total + item.weightLb;
+  }, 0);
 }
 
 function catalogGearWeightLb(character: Character): number {
   const weaponWeight = character.weapons.reduce((total, weapon) => {
     const data = findByKey(WEAPONS, weapon.key);
-    return total + (data ? weaponCarriedWeightLb(weapon, data) : 0);
+    if (!data) return total;
+    const weight = weaponCarriedWeightLb(weapon, data);
+    return itemWeightlessForCarrying(character, weapon.storedIn) ? total : total + weight;
   }, 0);
 
   const armorWeight = character.armor.reduce((total, armor) => {
     const data = findByKey(ARMOR, armor.key);
-    return total + (data?.weightLb ?? 0);
+    const weight = data?.weightLb ?? 0;
+    return itemWeightlessForCarrying(character, armor.storedIn) ? total : total + weight;
   }, 0);
 
-  return weaponWeight + armorWeight + ammoStackWeightLb(character.ammunitionRemaining, character.magicAmmunition);
+  const ammoWeight =
+    ammoStackWeightLb(character.ammunitionRemaining, character.magicAmmunition) -
+    weightlessStoredAmmunitionLb(character) -
+    weightlessStoredMagicAmmunitionLb(character);
+
+  return weaponWeight + armorWeight + ammoWeight;
 }
 
 function catalogPickedItemWeightLb(character: Character): number {
@@ -124,7 +139,8 @@ function catalogPickedItemWeightLb(character: Character): number {
   const pickedWeight = character.adventuringGear.reduce((total, entry) => {
     const resolved = resolveEquipmentPick(entry.key);
     if (!resolved) return total;
-    return total + adventuringGearEntryWeightLb(entry, resolved.item.weightLb);
+    const weight = adventuringGearEntryWeightLb(entry, resolved.item.weightLb);
+    return itemWeightlessForCarrying(character, entry.storedIn) ? total : total + weight;
   }, 0);
   const magicWeight = character.attunedMagicItemKeys.reduce((total, key) => {
     if (carriedKeys.has(key)) return total;
@@ -144,7 +160,7 @@ function catalogPickedItemValueCp(character: Character): number {
 
 export function carriedWeightLb(character: Character): number {
   const gearWeight =
-    catalogGearWeightLb(character) + inventoryWeightLb(character.inventoryItems) + catalogPickedItemWeightLb(character);
+    catalogGearWeightLb(character) + inventoryWeightLb(character) + catalogPickedItemWeightLb(character);
   const coinWeight = coinCount(character.currency) / 50;
   return gearWeight + coinWeight;
 }

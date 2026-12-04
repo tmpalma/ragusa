@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import { AMMO_TYPES, AMMUNITION_STATS, WEAPONS, findByKey, type AmmoType } from "../../data";
 import type { CurrencyDenomination } from "../../data/types";
 import { ammunitionRemaining, ammunitionTypeForWeapon, magicAmmoStackRemaining } from "../../domain/ammunition";
+import { ownedContainers } from "../../domain/itemContainers";
+import { resolveEquipmentPick } from "../../domain/equipmentPicks";
 import { variantsForAmmunition } from "../../domain/genericVariantMatcher";
 import { formatItemCost } from "../../domain/equipmentFormat";
 import { useLocale } from "../../i18n/LocaleContext";
@@ -10,6 +12,7 @@ import { useCharacter } from "../../state/CharacterContext";
 import { ConfirmRemoveButton } from "../confirm/ConfirmRemoveButton";
 import { sortComboboxOptionsByLabel } from "../form/comboboxOptions";
 import formStyles from "../form/Form.module.css";
+import { StoreInControl } from "./StoreInControl";
 import styles from "./Equipment.module.css";
 
 function currencyAbbreviations(t: (key: string) => string): Record<CurrencyDenomination, string> {
@@ -158,6 +161,7 @@ export function AmmunitionSection() {
                   +
                 </button>
               </div>
+              <AmmoContainerStorage ammoType={type} />
             </li>
           );
         })}
@@ -217,10 +221,67 @@ export function AmmunitionSection() {
                   {t("equipment.remove")}
                 </ConfirmRemoveButton>
               </div>
+              <StoreInControl
+                id={`store-magic-ammo-${stack.id}`}
+                itemRef={`magicAmmo:${stack.id}`}
+                storedIn={stack.storedIn}
+              />
             </li>
           );
         })}
       </ul>
+    </div>
+  );
+}
+
+function AmmoContainerStorage({ ammoType }: { ammoType: AmmoType }) {
+  const { character, dispatch } = useCharacter();
+  const { t, tEntity } = useLocale();
+  const containers = ownedContainers(character).filter((container) =>
+    container.spec.accept?.some((rule) => rule.ammoTypes?.includes(ammoType)),
+  );
+  if (containers.length === 0) return null;
+
+  function containerLabel(key: string): string {
+    const resolved = resolveEquipmentPick(key);
+    if (!resolved || resolved.kind === "homebrew") return key;
+    const prefix = resolved.kind === "gear" ? "catalog.adventuringGear" : "catalog.magicItems";
+    return tEntity(prefix, key, "name", resolved.item.name);
+  }
+
+  return (
+    <div className={styles.ammoContainerStorage}>
+      <span className={styles.ammoMeta}>{t("equipment.ammoStoredIn")}</span>
+      {containers.map((container) => {
+        const stored =
+          character.ammunitionStored?.find(
+            (entry) => entry.ammoType === ammoType && entry.containerKey === container.key,
+          )?.count ?? 0;
+        const total = ammunitionRemaining(character.ammunitionRemaining, ammoType);
+        return (
+          <div key={container.key} className={styles.field}>
+            <label htmlFor={`ammo-store-${ammoType}-${container.key}`}>{containerLabel(container.key)}</label>
+            <input
+              id={`ammo-store-${ammoType}-${container.key}`}
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={total}
+              value={stored}
+              onChange={(event) => {
+                const parsed = Number(event.target.value);
+                if (!Number.isFinite(parsed)) return;
+                dispatch({
+                  type: "SET_AMMUNITION_STORED",
+                  ammoType,
+                  containerKey: container.key,
+                  count: parsed,
+                });
+              }}
+            />
+          </div>
+        );
+      })}
     </div>
   );
 }

@@ -9,6 +9,14 @@ import { addAttunedMagicItem, attunementEligibleCarriedKeys, removeAttunedMagicI
 import { addAdventuringGear, removeAdventuringGear, setAdventuringGearQuantity } from "../../domain/adventuringGear";
 import { magicItemChargeMax, removeMagicItemChargeKey } from "../../domain/magicItemCharges";
 import { setPackContentRemaining } from "../../domain/gearPacks";
+import {
+  applyAmmunitionStored,
+  applyItemStoredIn,
+  clampAmmunitionStored,
+  parseStorableItemRef,
+  purgeStoredInForContainer,
+  sanitizeContainerState,
+} from "../../domain/itemContainers";
 
 function handleAddWeapon(state: Character, action: ActionOf<"ADD_WEAPON">): Character {
   if (variantPairRejected("weapon", action.key, action.variantKey)) return state;
@@ -27,6 +35,18 @@ function handleAddWeapon(state: Character, action: ActionOf<"ADD_WEAPON">): Char
       },
     ],
   };
+}
+
+function handleSetItemStoredIn(state: Character, action: ActionOf<"SET_ITEM_STORED_IN">): Character {
+  const ref = parseStorableItemRef(action.itemRef);
+  if (!ref) return state;
+  const updated = applyItemStoredIn(state, ref, action.containerKey);
+  return updated ?? state;
+}
+
+function handleSetAmmunitionStored(state: Character, action: ActionOf<"SET_AMMUNITION_STORED">): Character {
+  const updated = applyAmmunitionStored(state, action.ammoType, action.containerKey, action.count);
+  return updated ?? state;
 }
 
 function handleRemoveWeapon(state: Character, action: ActionOf<"REMOVE_WEAPON">): Character {
@@ -101,15 +121,20 @@ function handleSetAmmunitionRemaining(state: Character, action: ActionOf<"SET_AM
   const value = normalizeAmmunitionRemaining(action.value);
   const current = ammunitionRemainingValue(state.ammunitionRemaining, action.ammoType);
   if (current === value) return state;
-  if (value === 0) {
-    if (!(action.ammoType in (state.ammunitionRemaining ?? {}))) return state;
-    const { [action.ammoType]: _removed, ...rest } = state.ammunitionRemaining;
-    return { ...state, ammunitionRemaining: rest };
-  }
-  return {
+  const ammunitionRemaining =
+    value === 0
+      ? (() => {
+          if (!(action.ammoType in (state.ammunitionRemaining ?? {}))) return state.ammunitionRemaining;
+          const { [action.ammoType]: _removed, ...rest } = state.ammunitionRemaining;
+          return rest;
+        })()
+      : { ...state.ammunitionRemaining, [action.ammoType]: value };
+  if (value === 0 && !(action.ammoType in (state.ammunitionRemaining ?? {}))) return state;
+  return sanitizeContainerState({
     ...state,
-    ammunitionRemaining: { ...state.ammunitionRemaining, [action.ammoType]: value },
-  };
+    ammunitionRemaining,
+    ammunitionStored: clampAmmunitionStored(ammunitionRemaining, state.ammunitionStored),
+  });
 }
 
 function handleAddMagicAmmunitionPack(state: Character, action: ActionOf<"ADD_MAGIC_AMMUNITION_PACK">): Character {
@@ -300,23 +325,28 @@ function handleRemoveAdventuringGear(state: Character, action: ActionOf<"REMOVE_
   const attunedMagicItemKeys = state.attunedMagicItemKeys.includes(action.itemKey)
     ? removeAttunedMagicItem(state.attunedMagicItemKeys, action.itemKey)
     : state.attunedMagicItemKeys;
-  return {
-    ...state,
-    adventuringGear,
-    attunedMagicItemKeys,
-    equipmentActionKeys: removeEquipmentActionKeys(
-      state.equipmentActionKeys,
-      gearEquipmentActionKey(action.itemKey),
-    ),
-    magicItemChargeRemaining: removeMagicItemChargeKey(
-      state.magicItemChargeRemaining,
+  return sanitizeContainerState(
+    purgeStoredInForContainer(
+      {
+        ...state,
+        adventuringGear,
+        attunedMagicItemKeys,
+        equipmentActionKeys: removeEquipmentActionKeys(
+          state.equipmentActionKeys,
+          gearEquipmentActionKey(action.itemKey),
+        ),
+        magicItemChargeRemaining: removeMagicItemChargeKey(
+          state.magicItemChargeRemaining,
+          action.itemKey,
+        ),
+        equipmentRestUsesRemaining: removeGearEquipmentRestUses(
+          state.equipmentRestUsesRemaining,
+          action.itemKey,
+        ),
+      },
       action.itemKey,
     ),
-    equipmentRestUsesRemaining: removeGearEquipmentRestUses(
-      state.equipmentRestUsesRemaining,
-      action.itemKey,
-    ),
-  };
+  );
 }
 
 function handleSetAdventuringGearQuantity(state: Character, action: ActionOf<"SET_ADVENTURING_GEAR_QUANTITY">): Character {
@@ -338,14 +368,28 @@ function handleSetAdventuringGearQuantity(state: Character, action: ActionOf<"SE
     action.value <= 0
       ? removeGearEquipmentRestUses(state.equipmentRestUsesRemaining, action.itemKey)
       : state.equipmentRestUsesRemaining;
-  return {
-    ...state,
-    adventuringGear,
-    attunedMagicItemKeys,
-    equipmentActionKeys,
-    magicItemChargeRemaining,
-    equipmentRestUsesRemaining,
-  };
+  const next =
+    action.value <= 0
+      ? purgeStoredInForContainer(
+          {
+            ...state,
+            adventuringGear,
+            attunedMagicItemKeys,
+            equipmentActionKeys,
+            magicItemChargeRemaining,
+            equipmentRestUsesRemaining,
+          },
+          action.itemKey,
+        )
+      : {
+          ...state,
+          adventuringGear,
+          attunedMagicItemKeys,
+          equipmentActionKeys,
+          magicItemChargeRemaining,
+          equipmentRestUsesRemaining,
+        };
+  return sanitizeContainerState(next);
 }
 
 function handleSetPackContentRemaining(state: Character, action: ActionOf<"SET_PACK_CONTENT_REMAINING">): Character {
@@ -472,6 +516,10 @@ export function reduceEquipmentActions(
       return handleSetMagicItemChargeRemaining(state, action);
     case "SET_EQUIPMENT_REST_USES":
       return handleSetEquipmentRestUses(state, action);
+    case "SET_ITEM_STORED_IN":
+      return handleSetItemStoredIn(state, action);
+    case "SET_AMMUNITION_STORED":
+      return handleSetAmmunitionStored(state, action);
     default:
       return undefined;
   }

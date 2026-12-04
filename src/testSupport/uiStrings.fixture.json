@@ -13656,6 +13656,160 @@
       "field": "uses.fellGlare",
       "locale": "pt-BR",
       "text": "Fell Glare"
+    },
+    {
+      "entity_type": "ui",
+      "entity_key": "equipment",
+      "field": "storeIn",
+      "locale": "en",
+      "text": "Store in"
+    },
+    {
+      "entity_type": "ui",
+      "entity_key": "equipment",
+      "field": "storeIn",
+      "locale": "pt-BR",
+      "text": "Store in"
+    },
+    {
+      "entity_type": "ui",
+      "entity_key": "equipment",
+      "field": "carriedLoose",
+      "locale": "en",
+      "text": "Carried"
+    },
+    {
+      "entity_type": "ui",
+      "entity_key": "equipment",
+      "field": "carriedLoose",
+      "locale": "pt-BR",
+      "text": "Carried"
+    },
+    {
+      "entity_type": "ui",
+      "entity_key": "equipment",
+      "field": "containerContents",
+      "locale": "en",
+      "text": "Contents"
+    },
+    {
+      "entity_type": "ui",
+      "entity_key": "equipment",
+      "field": "containerContents",
+      "locale": "pt-BR",
+      "text": "Contents"
+    },
+    {
+      "entity_type": "ui",
+      "entity_key": "equipment",
+      "field": "containerCapacity",
+      "locale": "en",
+      "text": "Capacity"
+    },
+    {
+      "entity_type": "ui",
+      "entity_key": "equipment",
+      "field": "containerCapacity",
+      "locale": "pt-BR",
+      "text": "Capacity"
+    },
+    {
+      "entity_type": "ui",
+      "entity_key": "equipment",
+      "field": "containerCapacityWeight",
+      "locale": "en",
+      "text": "{used} / {max}"
+    },
+    {
+      "entity_type": "ui",
+      "entity_key": "equipment",
+      "field": "containerCapacityWeight",
+      "locale": "pt-BR",
+      "text": "{used} / {max}"
+    },
+    {
+      "entity_type": "ui",
+      "entity_key": "equipment",
+      "field": "containerCapacityVolume",
+      "locale": "en",
+      "text": "{used} / {max}"
+    },
+    {
+      "entity_type": "ui",
+      "entity_key": "equipment",
+      "field": "containerCapacityVolume",
+      "locale": "pt-BR",
+      "text": "{used} / {max}"
+    },
+    {
+      "entity_type": "ui",
+      "entity_key": "equipment",
+      "field": "containerAddItem",
+      "locale": "en",
+      "text": "Add to container"
+    },
+    {
+      "entity_type": "ui",
+      "entity_key": "equipment",
+      "field": "containerAddItem",
+      "locale": "pt-BR",
+      "text": "Add to container"
+    },
+    {
+      "entity_type": "ui",
+      "entity_key": "equipment",
+      "field": "containerRemoveItem",
+      "locale": "en",
+      "text": "Remove from container"
+    },
+    {
+      "entity_type": "ui",
+      "entity_key": "equipment",
+      "field": "containerRemoveItem",
+      "locale": "pt-BR",
+      "text": "Remove from container"
+    },
+    {
+      "entity_type": "ui",
+      "entity_key": "equipment",
+      "field": "containerOverflow",
+      "locale": "en",
+      "text": "Over container capacity"
+    },
+    {
+      "entity_type": "ui",
+      "entity_key": "equipment",
+      "field": "containerOverflow",
+      "locale": "pt-BR",
+      "text": "Over container capacity"
+    },
+    {
+      "entity_type": "ui",
+      "entity_key": "equipment",
+      "field": "ammoStoredIn",
+      "locale": "en",
+      "text": "Stored in container"
+    },
+    {
+      "entity_type": "ui",
+      "entity_key": "equipment",
+      "field": "ammoStoredIn",
+      "locale": "pt-BR",
+      "text": "Stored in container"
+    },
+    {
+      "entity_type": "ui",
+      "entity_key": "equipment",
+      "field": "containerCapacityCount",
+      "locale": "en",
+      "text": "{used} / {max}"
+    },
+    {
+      "entity_type": "ui",
+      "entity_key": "equipment",
+      "field": "containerCapacityCount",
+      "locale": "pt-BR",
+      "text": "{used} / {max}"
     }
   ]
 }

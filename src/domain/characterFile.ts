@@ -5,6 +5,7 @@ import type { FeatChoices, FeatProficiencyPick } from "./featEffects";
 import { EMPTY_ABILITY_SCORE_INCREASES } from "./abilityScoreIncreases";
 import { EMPTY_FEAT_CHOICES } from "./featEffects";
 import { mergeAttunedKeysIntoAdventuringGear, type AdventuringGearEntry } from "./adventuringGear";
+import { sanitizeContainerState, type AmmunitionStoredEntry } from "./itemContainers";
 import { syncCharacterLevelAliases } from "./classLevels";
 import type { CompanionSummonPayment } from "./castSpell";
 import type { SpiritType, TrackedCreatureInstance } from "./trackedCreatures";
@@ -268,6 +269,10 @@ function readTrackedCreatures(value: unknown, fallback: TrackedCreatureInstance[
   return rows;
 }
 
+function readOptionalStoredIn(value: unknown): string | undefined {
+  return isString(value) && value.length > 0 ? value : undefined;
+}
+
 function readInventoryItems(value: unknown, fallback: InventoryItem[]): InventoryItem[] {
   if (!Array.isArray(value)) return fallback;
   const items: InventoryItem[] = [];
@@ -278,7 +283,8 @@ function readInventoryItems(value: unknown, fallback: InventoryItem[]): Inventor
     const weightLb = entry.weightLb;
     const cost = readItemCost(entry.cost);
     if (!isString(id) || !isString(name) || !isNumber(weightLb) || !cost) continue;
-    items.push({ id, name, weightLb, cost });
+    const storedIn = readOptionalStoredIn(entry.storedIn);
+    items.push({ id, name, weightLb, cost, ...(storedIn ? { storedIn } : {}) });
   }
   return items;
 }
@@ -303,6 +309,8 @@ function readCharacterWeapon(value: unknown): CharacterWeapon | null {
   if (variantKey) weapon.variantKey = variantKey;
   const attuned = readOptionalAttuned(value.attuned);
   if (attuned) weapon.attuned = true;
+  const storedIn = readOptionalStoredIn(value.storedIn);
+  if (storedIn) weapon.storedIn = storedIn;
   return weapon;
 }
 
@@ -322,6 +330,8 @@ function readCharacterArmor(value: unknown): CharacterArmor | null {
   if (variantKey) armor.variantKey = variantKey;
   const attuned = readOptionalAttuned(value.attuned);
   if (attuned) armor.attuned = true;
+  const storedIn = readOptionalStoredIn(value.storedIn);
+  if (storedIn) armor.storedIn = storedIn;
   return armor;
 }
 
@@ -445,6 +455,20 @@ function readPackRemaining(value: unknown): Record<string, number> | undefined {
   return Object.keys(remaining).length > 0 ? remaining : undefined;
 }
 
+function readAmmunitionStored(value: unknown, fallback: AmmunitionStoredEntry[]): AmmunitionStoredEntry[] {
+  if (!Array.isArray(value)) return fallback;
+  const entries: AmmunitionStoredEntry[] = [];
+  for (const row of value) {
+    if (!isRecord(row)) continue;
+    const ammoType = row.ammoType;
+    const containerKey = row.containerKey;
+    const count = row.count;
+    if (!isString(ammoType) || !isString(containerKey) || !isNumber(count) || count <= 0) continue;
+    entries.push({ ammoType: ammoType as AmmunitionStoredEntry["ammoType"], containerKey, count: Math.floor(count) });
+  }
+  return entries;
+}
+
 function readAdventuringGear(value: unknown, fallback: AdventuringGearEntry[]): AdventuringGearEntry[] {
   if (!Array.isArray(value)) return fallback;
   const entries: AdventuringGearEntry[] = [];
@@ -454,7 +478,13 @@ function readAdventuringGear(value: unknown, fallback: AdventuringGearEntry[]): 
     const quantity = entry.quantity;
     if (!isString(key) || !isNumber(quantity)) continue;
     const packRemaining = readPackRemaining(entry.packRemaining);
-    entries.push(packRemaining ? { key, quantity, packRemaining } : { key, quantity });
+    const storedIn = readOptionalStoredIn(entry.storedIn);
+    entries.push({
+      key,
+      quantity,
+      ...(packRemaining ? { packRemaining } : {}),
+      ...(storedIn ? { storedIn } : {}),
+    });
   }
   return entries;
 }
@@ -596,11 +626,13 @@ function readMagicAmmunition(value: unknown, fallback: MagicAmmunitionStack[]): 
     const variantKey = entry.variantKey;
     const remaining = entry.remaining;
     if (!isString(id) || !isString(ammoType) || !isString(variantKey) || !isNumber(remaining)) continue;
+    const storedIn = readOptionalStoredIn(entry.storedIn);
     stacks.push({
       id,
       ammoType: ammoType as AmmoType,
       variantKey,
       remaining: Math.max(0, Math.floor(remaining)),
+      ...(storedIn ? { storedIn } : {}),
     });
   }
   return stacks;
@@ -713,6 +745,7 @@ export function hydrateCharacter(raw: unknown): Character {
     speciesFeatureUses: readStringNumberRecord(raw.speciesFeatureUses, base.speciesFeatureUses),
     currency: readCurrency(raw.currency, base.currency),
     ammunitionRemaining: readAmmunitionRemaining(raw.ammunitionRemaining, base.ammunitionRemaining),
+    ammunitionStored: readAmmunitionStored(raw.ammunitionStored, base.ammunitionStored),
     magicAmmunition: readMagicAmmunition(raw.magicAmmunition, base.magicAmmunition),
     preferredAmmoSource: readPreferredAmmoSource(raw.preferredAmmoSource, base.preferredAmmoSource),
     inventoryItems: readInventoryItems(raw.inventoryItems, base.inventoryItems),
@@ -822,13 +855,14 @@ export function hydrateCharacter(raw: unknown): Character {
   };
   const legacyPicks = readStringArray(raw.weaponMasteryPicks, base.weaponMasteryPicks);
   const hasPerClassPicks = isRecord(raw.weaponMasteryPicksByClass) && Object.keys(raw.weaponMasteryPicksByClass).length > 0;
-  if (!hasPerClassPicks && legacyPicks.length > 0 && withCarriedAttuned.classKey) {
-    return {
-      ...withCarriedAttuned,
-      weaponMasteryPicksByClass: { [withCarriedAttuned.classKey]: legacyPicks },
-    };
-  }
-  return withCarriedAttuned;
+  const withMastery =
+    !hasPerClassPicks && legacyPicks.length > 0 && withCarriedAttuned.classKey
+      ? {
+          ...withCarriedAttuned,
+          weaponMasteryPicksByClass: { [withCarriedAttuned.classKey]: legacyPicks },
+        }
+      : withCarriedAttuned;
+  return sanitizeContainerState(withMastery);
 }
 
 export function parseCharacterFile(source: string): Character {

@@ -4,6 +4,7 @@ import {
   formatLength,
   formatMass,
   formatMeasurementProse,
+  formatVolume,
   parseMeasurementSystem,
   type MeasurementSystem,
 } from "../domain/units";
@@ -13,6 +14,7 @@ interface MeasurementContextValue {
   setSystem: (system: MeasurementSystem) => void;
   formatLength: (feet: number, metricMeters?: number) => string;
   formatMass: (pounds: number, metricKg?: number) => string;
+  formatVolume: (cubicFeet: number) => string;
   formatProse: (text: string) => string;
 }
 
@@ -37,6 +39,7 @@ export function MeasurementProvider({ children }: { children: ReactNode }) {
       setSystem,
       formatLength: (feet, metricMeters) => formatLength(feet, system, metricMeters),
       formatMass: (pounds, metricKg) => formatMass(pounds, system, metricKg),
+      formatVolume: (cubicFeet) => formatVolume(cubicFeet, system),
       formatProse: (text) => formatMeasurementProse(text, system),
     }),
     [system, setSystem],

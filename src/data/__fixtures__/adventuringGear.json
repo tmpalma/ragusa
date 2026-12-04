@@ -88,7 +88,11 @@
     },
     "desc": "A Backpack holds up to 30 pounds within 1 cubic foot. It can also serve as a saddlebag.",
     "srd": true,
-    "book": "XPHB"
+    "book": "XPHB",
+    "container": {
+      "weightCapacityLb": 30,
+      "volumeCapacityCuFt": 1
+    }
   },
   {
     "key": "bagpipes",
@@ -153,7 +157,11 @@
     },
     "desc": "A Basket holds up to 40 pounds within 2 cubic feet.",
     "srd": true,
-    "book": "XPHB"
+    "book": "XPHB",
+    "container": {
+      "weightCapacityLb": 40,
+      "volumeCapacityCuFt": 2
+    }
   },
   {
     "key": "bedroll",
@@ -387,7 +395,10 @@
     },
     "desc": "A Chest holds up to 12 cubic feet of contents.",
     "srd": true,
-    "book": "XPHB"
+    "book": "XPHB",
+    "container": {
+      "volumeCapacityCuFt": 12
+    }
   },
   {
     "key": "climbers-kit",
@@ -478,7 +489,17 @@
     },
     "desc": "A Crossbow Bolt Case holds up to 20 Bolts.",
     "srd": true,
-    "book": "XPHB"
+    "book": "XPHB",
+    "container": {
+      "accept": [
+        {
+          "ammoTypes": [
+            "bolts"
+          ],
+          "max": 20
+        }
+      ]
+    }
   },
   {
     "key": "crowbar",
@@ -1037,7 +1058,23 @@
     },
     "desc": "A Map or Scroll Case holds up to 10 sheets of paper or 5 sheets of parchment.",
     "srd": true,
-    "book": "XPHB"
+    "book": "XPHB",
+    "container": {
+      "accept": [
+        {
+          "gearKeys": [
+            "paper"
+          ],
+          "max": 10
+        },
+        {
+          "gearKeys": [
+            "parchment"
+          ],
+          "max": 5
+        }
+      ]
+    }
   },
   {
     "key": "masons-tools",
@@ -1271,7 +1308,11 @@
     },
     "desc": "A Pouch holds up to 6 pounds within one-fifth of a cubic foot.",
     "srd": true,
-    "book": "XPHB"
+    "book": "XPHB",
+    "container": {
+      "weightCapacityLb": 6,
+      "volumeCapacityCuFt": 0.2
+    }
   },
   {
     "key": "priests-pack",
@@ -1297,7 +1338,17 @@
     },
     "desc": "A Quiver holds up to 20 Arrows.",
     "srd": true,
-    "book": "XPHB"
+    "book": "XPHB",
+    "container": {
+      "accept": [
+        {
+          "ammoTypes": [
+            "arrows"
+          ],
+          "max": 20
+        }
+      ]
+    }
   },
   {
     "key": "rations",
@@ -1388,7 +1439,11 @@
     },
     "desc": "A Sack holds up to 30 pounds within 1 cubic foot.",
     "srd": true,
-    "book": "XPHB"
+    "book": "XPHB",
+    "container": {
+      "weightCapacityLb": 30,
+      "volumeCapacityCuFt": 1
+    }
   },
   {
     "key": "scholars-pack",

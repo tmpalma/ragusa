@@ -17,6 +17,9 @@ export const MASS_STEPS: readonly { pounds: number; kilograms: number }[] = [{ p
 /** Book-style mile steps (1 mile → 1.5 km in 2024 translations this app follows). */
 export const MILE_STEPS: readonly { miles: number; kilometers: number }[] = [{ miles: 1, kilometers: 1.5 }];
 
+/** Book-style volume steps (1 cu ft → 30 L in 2024 translations this app follows). */
+export const VOLUME_STEPS: readonly { cubicFeet: number; liters: number }[] = [{ cubicFeet: 1, liters: 30 }];
+
 export const MEASUREMENT_STORAGE_KEY = "measurementSystem";
 
 const PROSE_NUMBER = String.raw`\d+(?:\.\d+)?`;
@@ -217,4 +220,19 @@ export function formatMass(pounds: number, system: MeasurementSystem, metricKg?:
     return `${formatQuantity(kilogramsFromPounds(pounds, metricKg))} kg`;
   }
   return `${formatQuantity(pounds)} lb.`;
+}
+
+export function litersFromCubicFeet(cubicFeet: number): number {
+  return fromStep(
+    cubicFeet,
+    VOLUME_STEPS.map((step) => ({ from: step.cubicFeet, to: step.liters })),
+  );
+}
+
+/** Display caption for a volume stored in cubic feet. */
+export function formatVolume(cubicFeet: number, system: MeasurementSystem): string {
+  if (system === "metric") {
+    return `${formatQuantity(litersFromCubicFeet(cubicFeet))} L`;
+  }
+  return `${formatQuantity(cubicFeet)} cu. ft.`;
 }

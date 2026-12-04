@@ -10,6 +10,7 @@ import { CurrencyStepper } from "../form/CurrencyStepper";
 import { ArtificerCreatedItemsSection } from "./ArtificerCreatedItemsSection";
 import { ArmorySection } from "./ArmorySection";
 import { AdventuringGearSection, MagicItemsSection } from "./EquipmentCatalogPicks";
+import { StoreInControl } from "./StoreInControl";
 import styles from "./Equipment.module.css";
 
 const CURRENCY_DENOMINATIONS: StateCurrencyDenomination[] = ["pp", "gp", "ep", "sp", "cp"];
@@ -183,6 +184,11 @@ export function EquipmentView() {
             {character.inventoryItems.map((item) => (
               <li key={item.id}>
                 <span>{formatMiscItemLine(item.name, item.weightLb, item.cost)}</span>
+                <StoreInControl
+                  id={`store-misc-${item.id}`}
+                  itemRef={`misc:${item.id}`}
+                  storedIn={item.storedIn}
+                />
                 <ConfirmRemoveButton
                   className={styles.button}
                   itemName={item.name}
