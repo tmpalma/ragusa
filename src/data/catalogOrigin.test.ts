@@ -17,13 +17,14 @@ import {
   WEAPONS,
 } from "./index";
 import type { BookData, CatalogSource } from "./types";
+import type { CatalogPayload } from "../catalog/types";
+import { installCatalog } from "../catalog/installCatalog";
+import { buildFixtureCatalogPayload } from "../testSupport/buildFixtureCatalogPayload";
 import { compareCodeUnits } from "../domain/compareStrings";
 
-const BOOK_KEYS = new Set(BOOKS.map((book) => book.key));
-
-function assertCatalogSource(entity: CatalogSource & { key: string }, label: string) {
+function assertCatalogSource(entity: CatalogSource & { key: string }, label: string, bookKeys: Set<string>) {
   expect(typeof entity.srd, `${label} ${entity.key} srd`).toBe("boolean");
-  expect(BOOK_KEYS.has(entity.book), `${label} ${entity.key} book ${entity.book}`).toBe(true);
+  expect(bookKeys.has(entity.book), `${label} ${entity.key} book ${entity.book}`).toBe(true);
 }
 
 describe("catalog origin metadata", () => {
@@ -33,24 +34,66 @@ describe("catalog origin metadata", () => {
     }
   });
 
-  it("stamps srd and book on every selectable catalog row", () => {
-    for (const spell of SPELLS) assertCatalogSource(spell, "spell");
-    for (const feat of FEATS) assertCatalogSource(feat, "feat");
-    for (const species of SPECIES) assertCatalogSource(species, "species");
-    for (const cls of CLASSES) assertCatalogSource(cls, "class");
-    for (const subclass of SUBCLASSES) assertCatalogSource(subclass, "subclass");
-    for (const background of BACKGROUNDS) assertCatalogSource(background, "background");
-    for (const beast of BEASTS) assertCatalogSource(beast, "beast");
-    for (const condition of CONDITIONS) assertCatalogSource(condition, "condition");
-    for (const weapon of WEAPONS) assertCatalogSource(weapon, "weapon");
-    for (const armor of ARMOR) assertCatalogSource(armor, "armor");
-    for (const alignment of ALIGNMENTS) assertCatalogSource(alignment, "alignment");
-    for (const deity of DEITIES) assertCatalogSource(deity, "deity");
+  it("keeps srd and book on every selectable catalog row after install", () => {
+    const probeBook: BookData = { key: "TEST", name: "Test Book", ruleset: "2024" };
+    let toggle = false;
+    const probe = <T,>(kind: string): T[] => {
+      toggle = !toggle;
+      return [{ key: `origin-probe-${kind}`, name: kind, srd: toggle, book: probeBook.key } as T];
+    };
+    const fixture = buildFixtureCatalogPayload();
+    const payload: CatalogPayload = {
+      ...fixture,
+      books: [probeBook],
+      spells: probe("spell"),
+      feats: probe("feat"),
+      species: probe("species"),
+      classes: probe("class"),
+      subclasses: probe("subclass"),
+      backgrounds: probe("background"),
+      beasts: probe("beast"),
+      conditions: probe("condition"),
+      weapons: probe("weapon"),
+      armor: probe("armor"),
+      alignments: probe("alignment"),
+      deities: probe("deity"),
+      genericVariants: probe("genericVariant"),
+    };
+
+    try {
+      installCatalog(payload);
+      const installed: [string, readonly (CatalogSource & { key: string })[], readonly CatalogSource[]][] = [
+        ["spell", SPELLS, payload.spells],
+        ["feat", FEATS, payload.feats],
+        ["species", SPECIES, payload.species],
+        ["class", CLASSES, payload.classes],
+        ["subclass", SUBCLASSES, payload.subclasses],
+        ["background", BACKGROUNDS, payload.backgrounds],
+        ["beast", BEASTS, payload.beasts],
+        ["condition", CONDITIONS, payload.conditions],
+        ["weapon", WEAPONS, payload.weapons],
+        ["armor", ARMOR, payload.armor],
+        ["alignment", ALIGNMENTS, payload.alignments],
+        ["deity", DEITIES, payload.deities],
+        ["genericVariant", GENERIC_VARIANTS, payload.genericVariants],
+      ];
+      const bookKeys = new Set(BOOKS.map((book) => book.key));
+      for (const [label, rows, source] of installed) {
+        expect(rows, label).toHaveLength(1);
+        const [row] = rows;
+        expect(row, label).toMatchObject({ key: `origin-probe-${label}`, srd: source[0].srd, book: "TEST" });
+        assertCatalogSource(row, label, bookKeys);
+      }
+    } finally {
+      installCatalog(fixture);
+    }
+  });
+
+  it("stamps srd and book on every artificer plan", () => {
     for (const plan of ARTIFICER_PLANS) {
       expect(typeof plan.srd, `artificerPlan ${plan.key} srd`).toBe("boolean");
       expect(plan.book.length, `artificerPlan ${plan.key} book`).toBeGreaterThan(0);
     }
-    for (const variant of GENERIC_VARIANTS) assertCatalogSource(variant, "genericVariant");
   });
 
   it("includes representative origin fixtures", () => {
