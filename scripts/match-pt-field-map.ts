@@ -3,7 +3,7 @@
  * Usage: npx tsx scripts/match-pt-field-map.ts
  */
 import { readFileSync, writeFileSync } from "node:fs";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, type PDFPage, type PDFWidgetAnnotation } from "pdf-lib";
 import { EN_FIELD_MAP } from "../src/domain/pdfSheet/fieldMaps/en.ts";
 
 type SlotKind = "text" | "textarea" | "checkbox";
@@ -16,35 +16,35 @@ interface WidgetInfo {
   cy: number;
 }
 
+function slotKindForField(name: string): SlotKind {
+  if (name.startsWith("checkbox_")) return "checkbox";
+  if (name.startsWith("textarea_")) return "textarea";
+  return "text";
+}
+
+/** Index of the page a widget sits on; 0 when it names no page or an unknown one. */
+function widgetPageIndex(widget: PDFWidgetAnnotation, pages: PDFPage[]): number {
+  const pageRef = widget.P();
+  if (!pageRef) return 0;
+  const index = pages.findIndex((page) => page.ref === pageRef);
+  return index >= 0 ? index : 0;
+}
+
 async function loadWidgets(locale: string): Promise<WidgetInfo[]> {
   const bytes = readFileSync(`public/character-sheets/${locale}.pdf`);
   const pdf = await PDFDocument.load(bytes);
-  const form = pdf.getForm();
   const pages = pdf.getPages();
   const out: WidgetInfo[] = [];
 
-  for (const field of form.getFields()) {
+  for (const field of pdf.getForm().getFields()) {
     const name = field.getName();
-    let kind: SlotKind = "text";
-    if (name.startsWith("checkbox_")) kind = "checkbox";
-    else if (name.startsWith("textarea_")) kind = "textarea";
-
+    const kind = slotKindForField(name);
     for (const widget of field.acroField.getWidgets()) {
       const rect = widget.getRectangle();
-      const pageRef = widget.P();
-      let pageIndex = 0;
-      if (pageRef) {
-        for (let i = 0; i < pages.length; i++) {
-          if (pages[i].ref === pageRef) {
-            pageIndex = i;
-            break;
-          }
-        }
-      }
       out.push({
         name,
         kind,
-        page: pageIndex,
+        page: widgetPageIndex(widget, pages),
         cx: rect.x + rect.width / 2,
         cy: rect.y + rect.height / 2,
       });

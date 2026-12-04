@@ -289,7 +289,27 @@ function mapExcludes(raw: Record<string, unknown> | undefined): GenericVariantEx
   return { name: names.length === 1 ? names[0] : names };
 }
 
-function inferAppliesTo(
+/** How strongly one require clause points at weapons and at armor. */
+function requireClauseScores(
+  clause: GenericVariantRequire,
+  weaponKeys: Set<string>,
+  armorKeys: Set<string>,
+): { weapon: number; armor: number } {
+  let weapon = clause.weapon || clause.weaponCategory || clause.sword ? 1 : 0;
+  let armor = 0;
+  for (const type of asStringList(clause.type)) {
+    if (WEAPON_REQUIRE_TYPES.has(type)) weapon += 1;
+    if (ARMOR_REQUIRE_TYPES.has(type)) armor += 1;
+  }
+  if (clause.name) {
+    const key = slugifyItemName(clause.name);
+    if (weaponKeys.has(key)) weapon += 1;
+    if (armorKeys.has(key)) armor += 1;
+  }
+  return { weapon, armor };
+}
+
+export function inferAppliesTo(
   rawRequires: Record<string, unknown>[] | undefined,
   requires: GenericVariantRequire[],
   weaponKeys: Set<string>,
@@ -299,16 +319,9 @@ function inferAppliesTo(
   let weaponScore = 0;
   let armorScore = 0;
   for (const clause of requires) {
-    if (clause.weapon || clause.weaponCategory || clause.sword) weaponScore += 1;
-    for (const type of asStringList(clause.type)) {
-      if (WEAPON_REQUIRE_TYPES.has(type)) weaponScore += 1;
-      if (ARMOR_REQUIRE_TYPES.has(type)) armorScore += 1;
-    }
-    if (clause.name) {
-      const key = slugifyItemName(clause.name);
-      if (weaponKeys.has(key)) weaponScore += 1;
-      if (armorKeys.has(key)) armorScore += 1;
-    }
+    const scores = requireClauseScores(clause, weaponKeys, armorKeys);
+    weaponScore += scores.weapon;
+    armorScore += scores.armor;
   }
   return armorScore > weaponScore ? "armor" : "weapon";
 }
@@ -383,7 +396,9 @@ async function extractGenericVariants(): Promise<GenericVariantData[]> {
   return variants.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exitCode = 1;
-});
+if (import.meta.url === `file://${process.argv[1]}`) {
+  main().catch((err) => {
+    console.error(err);
+    process.exitCode = 1;
+  });
+}
